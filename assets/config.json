@@ -1,0 +1,77 @@
+{
+  "window": {
+    "alwaysOnTop": true,
+    "columns": 4,
+    "rows": 3,
+    "buttonSize": 96,
+    "spacing": 8,
+    "opacity": 0.95
+  },
+  "executingFeedbackMs": 800,
+  "buttons": [
+    {
+      "id": "notepad",
+      "label": "Bloc Notas",
+      "icon": "icons/notepad.png",
+      "action": {
+        "type": "exec",
+        "path": "C:\\Windows\\System32\\notepad.exe",
+        "args": "",
+        "workDir": "",
+        "hidden": false
+      }
+    },
+    {
+      "id": "calc",
+      "label": "Calculadora",
+      "icon": "icons/calc.png",
+      "action": {
+        "type": "exec",
+        "path": "C:\\Windows\\System32\\calc.exe",
+        "args": "",
+        "workDir": "",
+        "hidden": false
+      }
+    },
+    {
+      "id": "limpiar-temp",
+      "label": "Limpiar Temp",
+      "icon": "icons/broom.png",
+      "action": {
+        "type": "batch",
+        "path": "scripts/clean_temp.bat",
+        "hidden": true
+      }
+    },
+    {
+      "id": "abrir-docs",
+      "label": "Documentos",
+      "icon": "icons/folder.png",
+      "action": {
+        "type": "open",
+        "target": "C:\\Users\\Public\\Documents"
+      }
+    },
+    {
+      "id": "cmd-terminal",
+      "label": "Terminal CMD",
+      "icon": "icons/terminal.png",
+      "action": {
+        "type": "exec",
+        "path": "C:\\Windows\\System32\\cmd.exe",
+        "args": "/k cd /d C:\\",
+        "workDir": "C:\\",
+        "hidden": false
+      }
+    },
+    {
+      "id": "web-github",
+      "label": "GitHub",
+      "icon": "icons/web.png",
+      "action": {
+        "type": "open",
+        "target": "https://github.com"
+      }
+    }
+  ]
+}

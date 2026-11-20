@@ -1,0 +1,74 @@
+# ============================================
+# Directorios y artefactos de compilación
+# ============================================
+build/
+build-*/
+bin/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+_deps/
+CMakeUserPresets.json
+
+# ============================================
+# Binarios y archivos intermedios de compilador
+# ============================================
+*.exe
+*.dll
+*.so
+*.dylib
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.res
+*.rc.obj
+
+# ============================================
+# Archivos de depuración y profiling
+# ============================================
+*.dSYM/
+*.suo
+*.user
+*.user.*
+*.idb
+
+# ============================================
+# Archivos generados en tiempo de ejecución
+# ============================================
+streamdeck.log
+*.log
+settings.json
+
+# ============================================
+# Entornos de desarrollo / IDEs
+# ============================================
+# Visual Studio
+.vs/
+*.VC.db
+*.VC.opendb
+
+# VS Code (ignora configuración de usuario y workspace cache)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# CLion / JetBrains
+.idea/
+cmake-build-*/
+
+# ============================================
+# Archivos de sistema de Windows
+# ============================================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
