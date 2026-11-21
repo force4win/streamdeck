@@ -21,6 +21,7 @@
      - Lista exacta de archivos creados o modificados (con rutas relativas).
      - Notas o decisiones técnicas relevantes que tomaste.
    - Verifica que el proyecto **compila sin errores** después de tus cambios ejecutando `build.cmd` o `build.ps1`.
+   - **Realiza un commit en Git** con un mensaje descriptivo y estructurado (ejemplo: `feat(ui): implement M-XX ...`) que documente las funciones añadidas, componentes modificados y la actualización de este archivo `mejoras.md`.
 
 3. **Para agregar una mejora nueva:**
    - Asígnale el siguiente número correlativo (ej. `M-08`).
