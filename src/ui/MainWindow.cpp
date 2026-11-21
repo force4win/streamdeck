@@ -5,9 +5,11 @@
 #include "core/Logger.h"
 #include "exec/ProcessLauncher.h"
 #include "utils/StringUtils.h"
+#include "utils/SystemStats.h"
 #include <windowsx.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <algorithm>
 
 namespace sd {
 
@@ -30,8 +32,13 @@ bool MainWindow::Initialize() {
         return false;
     }
 
-    if (!SettingsManager::Load(m_settingsPath, m_settings)) {
+    if (SettingsManager::Load(m_settingsPath, m_settings)) {
+        if (!m_config.profiles.empty()) {
+            m_config.activeProfileIndex = std::clamp(m_settings.activeProfile, 0, static_cast<int>(m_config.profiles.size()) - 1);
+        }
+    } else {
         m_settings.alwaysOnTop = m_config.window.alwaysOnTop;
+        m_settings.activeProfile = 0;
     }
 
     const wchar_t* className = L"StreamDeckVirtualWindowClass";
@@ -83,17 +90,38 @@ bool MainWindow::Initialize() {
         return false;
     }
 
-    // Apply opacity
-    BYTE alpha = static_cast<BYTE>(m_config.window.opacity * 255.0);
-    SetLayeredWindowAttributes(m_hwnd, 0, alpha, LWA_ALPHA);
+    // Activar efectos modernos de Windows 11 (Mica / Dark Mode / Rounded Corners)
+    UpdateBackdropEffect();
 
-    // Optional Windows 11 rounded corners
-    DWM_WINDOW_CORNER_PREFERENCE cornerPref = DWMWCP_ROUND;
-    DwmSetWindowAttribute(m_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(cornerPref));
+    // Actualizar telemetría inicial y timer de estadísticas
+    utils::SystemStats::Instance().Update();
+    m_cpuPercent = utils::SystemStats::Instance().GetCpuUsagePercent();
+    m_ramUsedMB = utils::SystemStats::Instance().GetRamUsedMB();
+    SetTimer(m_hwnd, kStatsTimerId, static_cast<UINT>(kStatsTickMs), nullptr);
 
     ShowWindow(m_hwnd, SW_SHOW);
     UpdateWindow(m_hwnd);
     return true;
+}
+
+void MainWindow::UpdateBackdropEffect() {
+    if (!m_hwnd) return;
+
+    // Opacidad de ventana
+    BYTE alpha = static_cast<BYTE>(std::clamp(m_config.window.opacity, 0.2, 1.0) * 255.0);
+    SetLayeredWindowAttributes(m_hwnd, 0, alpha, LWA_ALPHA);
+
+    // Windows 11 Immersive Dark Mode (20)
+    BOOL darkMode = TRUE;
+    DwmSetWindowAttribute(m_hwnd, 20, &darkMode, sizeof(darkMode));
+
+    // Windows 11 Rounded Corners (33) -> DWMWCP_ROUND (2)
+    DWORD cornerPref = 2;
+    DwmSetWindowAttribute(m_hwnd, 33, &cornerPref, sizeof(cornerPref));
+
+    // Windows 11 System Backdrop (38) -> DWMSBT_TRANSIENTWINDOW (Acrylic = 3) o DWMSBT_TABBEDWINDOW (Mica Alt = 4)
+    DWORD backdropType = 3;
+    DwmSetWindowAttribute(m_hwnd, 38, &backdropType, sizeof(backdropType));
 }
 
 int MainWindow::RunMessageLoop() {
@@ -125,7 +153,7 @@ LRESULT CALLBACK MainWindow::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
         case WM_ERASEBKGND:
-            return 1; // Prevent flicker; handled in Double Buffered WM_PAINT
+            return 1;
 
         case WM_PAINT:
             OnPaint();
@@ -137,13 +165,10 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
             RECT clientRect{};
             GetClientRect(m_hwnd, &clientRect);
+            int winWidth = clientRect.right - clientRect.left;
 
-            // Top-right close button area remains clickable
-            if (pt.y < GridEngine::kHeaderHeight && pt.x >= clientRect.right - 32) {
-                return HTCLIENT;
-            }
-            // Rest of header bar drags the floating window
-            if (pt.y < GridEngine::kHeaderHeight) {
+            // Comprobar si está en el área arrastrable del header
+            if (GridEngine::IsInHeaderDraggableArea(m_config, winWidth, pt)) {
                 return HTCAPTION;
             }
             return HTCLIENT;
@@ -157,14 +182,18 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
         case WM_MOUSELEAVE: {
             m_trackingMouse = false;
-            if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(m_config.buttons.size())) {
-                auto& btn = m_config.buttons[m_hoveredIndex];
+            auto& buttons = m_config.CurrentButtons();
+            if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
+                auto& btn = buttons[m_hoveredIndex];
                 if (btn.state == ButtonState::Hover || btn.state == ButtonState::Pressed) {
                     btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
                 }
             }
             m_hoveredIndex = -1;
             m_pressedIndex = -1;
+            m_hoveredProfileIndex = -1;
+            m_hoveredPin = false;
+            m_hoveredClose = false;
             InvalidateRect(m_hwnd, nullptr, FALSE);
             return 0;
         }
@@ -203,6 +232,8 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         case WM_DESTROY:
             SaveWindowState();
             KillTimer(m_hwnd, kFeedbackTimerId);
+            KillTimer(m_hwnd, kAnimTimerId);
+            KillTimer(m_hwnd, kStatsTimerId);
             PostQuitMessage(0);
             return 0;
 
@@ -220,12 +251,22 @@ void MainWindow::OnPaint() {
     int width = clientRect.right - clientRect.left;
     int height = clientRect.bottom - clientRect.top;
 
-    // Double buffering in memory DC
     HDC memDC = CreateCompatibleDC(hdc);
     HBITMAP memBitmap = CreateCompatibleBitmap(hdc, width, height);
     HGDIOBJ oldBitmap = SelectObject(memDC, memBitmap);
 
-    GridEngine::Render(memDC, clientRect, m_config, m_baseDir, m_iconCache, m_settings.alwaysOnTop);
+    RenderContext ctx;
+    ctx.hoveredButtonIndex = m_hoveredIndex;
+    ctx.pressedButtonIndex = m_pressedIndex;
+    ctx.hoveredProfileIndex = m_hoveredProfileIndex;
+    ctx.hoveredPin = m_hoveredPin;
+    ctx.hoveredClose = m_hoveredClose;
+    ctx.isPinned = m_settings.alwaysOnTop;
+    ctx.statusMessage = m_statusMessage;
+    ctx.cpuPercent = m_cpuPercent;
+    ctx.ramUsedMB = m_ramUsedMB;
+
+    GridEngine::Render(memDC, clientRect, m_config, m_baseDir, m_iconCache, ctx);
 
     BitBlt(hdc, 0, 0, width, height, memDC, 0, 0, SRCCOPY);
 
@@ -246,25 +287,58 @@ void MainWindow::OnMouseMove(POINT pt) {
         m_trackingMouse = true;
     }
 
-    int hit = GridEngine::HitTest(m_config.window, static_cast<int>(m_config.buttons.size()), pt);
-    if (hit != m_hoveredIndex) {
-        // Restore previous hovered button
-        if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(m_config.buttons.size())) {
-            auto& prevBtn = m_config.buttons[m_hoveredIndex];
+    RECT clientRect{};
+    GetClientRect(m_hwnd, &clientRect);
+    int winWidth = clientRect.right - clientRect.left;
+
+    bool needsRepaint = false;
+
+    // 1. Hover en Pestañas de Perfiles
+    int hitTab = GridEngine::HitTestProfileTab(m_config, winWidth, pt);
+    if (hitTab != m_hoveredProfileIndex) {
+        m_hoveredProfileIndex = hitTab;
+        needsRepaint = true;
+    }
+
+    // 2. Hover en Pin
+    RECT rPin = GridEngine::GetPinButtonRect(winWidth);
+    bool pinHover = PtInRect(&rPin, pt) != FALSE;
+    if (pinHover != m_hoveredPin) {
+        m_hoveredPin = pinHover;
+        needsRepaint = true;
+    }
+
+    // 3. Hover en Cerrar
+    RECT rClose = GridEngine::GetCloseButtonRect(winWidth);
+    bool closeHover = PtInRect(&rClose, pt) != FALSE;
+    if (closeHover != m_hoveredClose) {
+        m_hoveredClose = closeHover;
+        needsRepaint = true;
+    }
+
+    // 4. Hover en Botones de Rejilla
+    auto& buttons = m_config.CurrentButtons();
+    int hitBtn = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+
+    if (hitBtn != m_hoveredIndex) {
+        if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
+            auto& prevBtn = buttons[m_hoveredIndex];
             if (prevBtn.state == ButtonState::Hover || prevBtn.state == ButtonState::Pressed) {
                 prevBtn.state = prevBtn.isValid ? ButtonState::Idle : ButtonState::Error;
             }
         }
 
-        m_hoveredIndex = hit;
-
-        if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(m_config.buttons.size())) {
-            auto& currBtn = m_config.buttons[m_hoveredIndex];
+        m_hoveredIndex = hitBtn;
+        if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
+            auto& currBtn = buttons[m_hoveredIndex];
             if (currBtn.state != ButtonState::Executing && currBtn.isValid) {
                 currBtn.state = (m_pressedIndex == m_hoveredIndex) ? ButtonState::Pressed : ButtonState::Hover;
             }
         }
+        needsRepaint = true;
+    }
 
+    if (needsRepaint) {
         InvalidateRect(m_hwnd, nullptr, FALSE);
     }
 }
@@ -272,21 +346,37 @@ void MainWindow::OnMouseMove(POINT pt) {
 void MainWindow::OnLButtonDown(POINT pt) {
     RECT clientRect{};
     GetClientRect(m_hwnd, &clientRect);
+    int winWidth = clientRect.right - clientRect.left;
 
-    // Close X button on top-right header
-    if (pt.y < GridEngine::kHeaderHeight && pt.x >= clientRect.right - 32) {
+    // Clic en Cerrar
+    RECT rClose = GridEngine::GetCloseButtonRect(winWidth);
+    if (PtInRect(&rClose, pt)) {
         PostMessageW(m_hwnd, WM_CLOSE, 0, 0);
         return;
     }
 
-    int hit = GridEngine::HitTest(m_config.window, static_cast<int>(m_config.buttons.size()), pt);
-    if (hit >= 0) {
-        auto& btn = m_config.buttons[hit];
-        // Ignore clicks while button is in Executing state (double-click protection)
-        if (btn.state == ButtonState::Executing) {
-            return;
-        }
-        m_pressedIndex = hit;
+    // Clic en Pin Always on Top
+    RECT rPin = GridEngine::GetPinButtonRect(winWidth);
+    if (PtInRect(&rPin, pt)) {
+        ToggleAlwaysOnTop();
+        return;
+    }
+
+    // Clic en Pestaña de Perfil
+    int hitTab = GridEngine::HitTestProfileTab(m_config, winWidth, pt);
+    if (hitTab >= 0 && hitTab != m_config.activeProfileIndex) {
+        SelectProfile(hitTab);
+        return;
+    }
+
+    // Clic en Botón de Rejilla
+    auto& buttons = m_config.CurrentButtons();
+    int hitBtn = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+    if (hitBtn >= 0) {
+        auto& btn = buttons[hitBtn];
+        if (btn.state == ButtonState::Executing) return; // Anti-doble clic
+
+        m_pressedIndex = hitBtn;
         if (btn.isValid) {
             btn.state = ButtonState::Pressed;
             InvalidateRect(m_hwnd, nullptr, FALSE);
@@ -304,11 +394,13 @@ void MainWindow::OnLButtonUp(POINT pt) {
         int releasedIndex = m_pressedIndex;
         m_pressedIndex = -1;
 
-        int hit = GridEngine::HitTest(m_config.window, static_cast<int>(m_config.buttons.size()), pt);
+        auto& buttons = m_config.CurrentButtons();
+        int hit = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+
         if (hit == releasedIndex) {
             TriggerButton(releasedIndex);
-        } else if (releasedIndex < static_cast<int>(m_config.buttons.size())) {
-            auto& btn = m_config.buttons[releasedIndex];
+        } else if (releasedIndex < static_cast<int>(buttons.size())) {
+            auto& btn = buttons[releasedIndex];
             if (btn.state == ButtonState::Pressed) {
                 btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
                 InvalidateRect(m_hwnd, nullptr, FALSE);
@@ -318,59 +410,113 @@ void MainWindow::OnLButtonUp(POINT pt) {
 }
 
 void MainWindow::TriggerButton(int index) {
-    if (index < 0 || index >= static_cast<int>(m_config.buttons.size())) return;
+    auto& buttons = m_config.CurrentButtons();
+    if (index < 0 || index >= static_cast<int>(buttons.size())) return;
 
-    auto& btn = m_config.buttons[index];
+    auto& btn = buttons[index];
     if (btn.state == ButtonState::Executing) return;
 
     std::wstring errorMsg;
     bool ok = false;
 
     if (btn.isValid) {
+        m_statusMessage = L"Ejecutando: " + btn.label;
         ok = ProcessLauncher::Execute(btn.action, m_baseDir, errorMsg);
     } else {
         errorMsg = btn.validationError;
     }
 
     btn.state = ok ? ButtonState::Executing : ButtonState::Error;
+    btn.animationProgress = 0.0f;
     btn.stateExpireTick = GetTickCount64() + static_cast<uint64_t>(m_config.executingFeedbackMs);
 
-    SetTimer(m_hwnd, kFeedbackTimerId, kTimerTickMs, nullptr);
+    if (!ok) {
+        m_statusMessage = L"Error: " + errorMsg;
+    }
+
+    SetTimer(m_hwnd, kFeedbackTimerId, static_cast<UINT>(kFeedbackTickMs), nullptr);
+    SetTimer(m_hwnd, kAnimTimerId, static_cast<UINT>(kAnimTickMs), nullptr);
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::SelectProfile(int profileIndex) {
+    if (profileIndex < 0 || profileIndex >= static_cast<int>(m_config.profiles.size())) return;
+
+    m_config.activeProfileIndex = profileIndex;
+    m_settings.activeProfile = profileIndex;
+    m_hoveredIndex = -1;
+    m_pressedIndex = -1;
+
+    m_statusMessage = L"Perfil activo: " + m_config.profiles[profileIndex].name;
+    SaveWindowState();
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
 void MainWindow::OnTimer(UINT_PTR timerId) {
-    if (timerId != kFeedbackTimerId) return;
+    if (timerId == kStatsTimerId) {
+        utils::SystemStats::Instance().Update();
+        m_cpuPercent = utils::SystemStats::Instance().GetCpuUsagePercent();
+        m_ramUsedMB = utils::SystemStats::Instance().GetRamUsedMB();
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
 
-    uint64_t now = GetTickCount64();
-    bool anyActive = false;
-    bool needsRepaint = false;
+    if (timerId == kAnimTimerId) {
+        uint64_t now = GetTickCount64();
+        bool anyExecuting = false;
+        auto& buttons = m_config.CurrentButtons();
 
-    for (size_t i = 0; i < m_config.buttons.size(); ++i) {
-        auto& btn = m_config.buttons[i];
-        if (btn.stateExpireTick > 0) {
-            if (now >= btn.stateExpireTick) {
-                btn.stateExpireTick = 0;
-                if (!btn.isValid) {
-                    btn.state = ButtonState::Error;
-                } else if (static_cast<int>(i) == m_hoveredIndex) {
-                    btn.state = ButtonState::Hover;
-                } else {
-                    btn.state = ButtonState::Idle;
-                }
-                needsRepaint = true;
-            } else {
-                anyActive = true;
+        for (auto& btn : buttons) {
+            if (btn.state == ButtonState::Executing && btn.stateExpireTick > now) {
+                anyExecuting = true;
+                float elapsed = static_cast<float>(m_config.executingFeedbackMs - (btn.stateExpireTick - now));
+                btn.animationProgress = std::clamp(elapsed / static_cast<float>(m_config.executingFeedbackMs), 0.0f, 1.0f);
             }
         }
+
+        if (!anyExecuting) {
+            KillTimer(m_hwnd, kAnimTimerId);
+        } else {
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        }
+        return;
     }
 
-    if (!anyActive) {
-        KillTimer(m_hwnd, kFeedbackTimerId);
-    }
+    if (timerId == kFeedbackTimerId) {
+        uint64_t now = GetTickCount64();
+        bool anyActive = false;
+        bool needsRepaint = false;
+        auto& buttons = m_config.CurrentButtons();
 
-    if (needsRepaint) {
-        InvalidateRect(m_hwnd, nullptr, FALSE);
+        for (size_t i = 0; i < buttons.size(); ++i) {
+            auto& btn = buttons[i];
+            if (btn.stateExpireTick > 0) {
+                if (now >= btn.stateExpireTick) {
+                    btn.stateExpireTick = 0;
+                    btn.animationProgress = 0.0f;
+                    if (!btn.isValid) {
+                        btn.state = ButtonState::Error;
+                    } else if (static_cast<int>(i) == m_hoveredIndex) {
+                        btn.state = ButtonState::Hover;
+                    } else {
+                        btn.state = ButtonState::Idle;
+                    }
+                    needsRepaint = true;
+                } else {
+                    anyActive = true;
+                }
+            }
+        }
+
+        if (!anyActive) {
+            KillTimer(m_hwnd, kFeedbackTimerId);
+            m_statusMessage = L"Listo • Stream Deck Virtual activo";
+            needsRepaint = true;
+        }
+
+        if (needsRepaint) {
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        }
     }
 }
 
@@ -378,6 +524,17 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
 
+    // Submenú de perfiles rápidos
+    HMENU profileSubMenu = CreatePopupMenu();
+    for (size_t i = 0; i < m_config.profiles.size(); ++i) {
+        const auto& prof = m_config.profiles[i];
+        UINT flags = MF_STRING | (static_cast<int>(i) == m_config.activeProfileIndex ? MF_CHECKED : MF_UNCHECKED);
+        std::wstring itemText = prof.icon.empty() ? prof.name : (prof.icon + L" " + prof.name);
+        AppendMenuW(profileSubMenu, flags, 3000 + static_cast<WORD>(i), itemText.c_str());
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(profileSubMenu), L"Cambiar Perfil");
+
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdReloadConfig, L"Recargar configuracion (config.json)");
     AppendMenuW(menu, MF_STRING | (m_settings.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED),
                 CmdToggleTopMost, L"Siempre visible (Always on Top)");
@@ -393,6 +550,11 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
 }
 
 void MainWindow::OnCommand(WORD cmdId) {
+    if (cmdId >= 3000 && cmdId < 3000 + m_config.profiles.size()) {
+        SelectProfile(cmdId - 3000);
+        return;
+    }
+
     switch (cmdId) {
         case CmdReloadConfig:
             ReloadConfiguration();
@@ -426,8 +588,10 @@ void MainWindow::ReloadConfiguration() {
     m_config = std::move(newConfig);
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
+    m_hoveredProfileIndex = -1;
 
     ApplyWindowLayout();
+    m_statusMessage = L"Configuracion recargada con exito";
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
@@ -444,8 +608,7 @@ void MainWindow::ApplyWindowLayout() {
     HWND insertAfter = m_settings.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST;
     SetWindowPos(m_hwnd, insertAfter, 0, 0, winSize.cx, winSize.cy, SWP_NOMOVE | SWP_NOACTIVATE);
 
-    BYTE alpha = static_cast<BYTE>(m_config.window.opacity * 255.0);
-    SetLayeredWindowAttributes(m_hwnd, 0, alpha, LWA_ALPHA);
+    UpdateBackdropEffect();
 }
 
 void MainWindow::SaveWindowState() {
@@ -454,6 +617,7 @@ void MainWindow::SaveWindowState() {
     if (GetWindowRect(m_hwnd, &rc)) {
         m_settings.x = rc.left;
         m_settings.y = rc.top;
+        m_settings.activeProfile = m_config.activeProfileIndex;
         SettingsManager::Save(m_settingsPath, m_settings);
     }
 }

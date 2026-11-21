@@ -163,14 +163,49 @@ El archivo `config.json` define la disposición de la interfaz y las acciones de
 
 ```json
 "window": {
-  "alwaysOnTop": true,     // Fijar siempre al frente sobre otras ventanas
-  "columns": 4,            // Número de columnas (1 a 16)
-  "rows": 3,               // Número de filas (1 a 12)
-  "buttonSize": 96,        // Tamaño en píxeles de cada botón cuadrado (48 a 256)
-  "spacing": 8,            // Espaciado entre botones en píxeles (0 a 48)
-  "opacity": 0.95          // Nivel de opacidad de la ventana (0.2 a 1.0)
+  "alwaysOnTop": true,        // Fijar siempre al frente sobre otras ventanas
+  "columns": 4,               // Número de columnas (1 a 16)
+  "rows": 2,                  // Número de filas (1 a 12)
+  "buttonSize": 94,           // Tamaño en píxeles de cada botón cuadrado (48 a 256)
+  "spacing": 10,              // Espaciado entre botones en píxeles (0 a 48)
+  "opacity": 0.95,            // Nivel de opacidad de la ventana (0.2 a 1.0)
+  "theme": "obsidian",        // Tema visual: "obsidian", "cyber", "titanium"
+  "showSystemStats": true     // Muestra telemetría en vivo de CPU y RAM en el header
 }
 ```
+
+### Organización por Perfiles / Pestañas (`profiles`)
+
+El panel soporta múltiples páginas temáticas intercambiables con 1 clic en el header o desde el menú contextual:
+
+```json
+"profiles": [
+  {
+    "id": "dev",
+    "name": "Dev & Code",
+    "icon": "💻",
+    "buttons": [ ... ]
+  },
+  {
+    "id": "tools",
+    "name": "Sistema & Tools",
+    "icon": "⚡",
+    "buttons": [ ... ]
+  }
+]
+```
+
+> [!NOTE]
+> **Retrocompatibilidad:** Si tu `config.json` no tiene la clave `"profiles"` y en su lugar tiene la lista directa `"buttons"`, la aplicación la cargará automáticamente dentro de un perfil por defecto denominado *"General"*.
+
+### Atributos Visuales de Botones
+
+Cada botón dentro de un perfil cuenta con opciones avanzadas de presentación:
+- **`label`**: Título principal del botón.
+- **`subLabel`**: Subtítulo o descripción breve renderizada con tipografía secundaria.
+- **`badge`**: Insignia en la esquina superior derecha (ej. `"CLI"`, `".bat"`, `"PROJ"`, `"Win11"`).
+- **`accent`**: Color de acento de iluminación (`"blue"`, `"emerald"`, `"amber"`, `"rose"`, `"cyan"`, `"purple"`, `"orange"`).
+- **`icon`**: Ruta al icono o imagen (soporta PNG, JPG, ICO; si no existe, dibuja un icono vectorial automático).
 
 ### Tipos de Acciones en Botones
 

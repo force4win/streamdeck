@@ -3,25 +3,46 @@
 #include "core/Types.h"
 #include "ui/IconCache.h"
 #include <windows.h>
+#include <string>
 
 namespace sd {
 
+struct RenderContext {
+    int hoveredButtonIndex = -1;
+    int pressedButtonIndex = -1;
+    int hoveredProfileIndex = -1;
+    bool hoveredPin = false;
+    bool hoveredClose = false;
+    bool isPinned = false;
+    std::wstring statusMessage;
+    int cpuPercent = 0;
+    int ramUsedMB = 0;
+};
+
 class GridEngine {
 public:
-    static constexpr int kHeaderHeight = 28;
+    static constexpr int kHeaderHeight = 36;
+    static constexpr int kFooterHeight = 24;
     static constexpr int kPadding = 12;
 
     static SIZE CalculateWindowSize(const WindowConfig& cfg);
     static RECT GetButtonRect(const WindowConfig& cfg, int index);
-    static int HitTest(const WindowConfig& cfg, int maxButtons, POINT pt);
+    static int HitTestButton(const WindowConfig& cfg, int maxButtons, POINT pt);
+
+    static RECT GetProfileTabRect(const AppConfig& config, int profileIndex, int windowWidth);
+    static int HitTestProfileTab(const AppConfig& config, int windowWidth, POINT pt);
+    static RECT GetPinButtonRect(int windowWidth);
+    static RECT GetCloseButtonRect(int windowWidth);
+    static bool IsInHeaderDraggableArea(const AppConfig& config, int windowWidth, POINT pt);
 
     static void Render(HDC hdc, const RECT& clientRect, const AppConfig& config,
-                       const std::wstring& baseDir, IconCache& iconCache, bool isPinned);
+                       const std::wstring& baseDir, IconCache& iconCache, const RenderContext& ctx);
 
 private:
     static void DrawRoundedRect(Gdiplus::Graphics& g, Gdiplus::RectF rect, float radius,
                                 const Gdiplus::Brush* fill, const Gdiplus::Pen* stroke);
-    static void DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const Gdiplus::RectF& iconRect);
+    static void DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const Gdiplus::RectF& iconRect, Gdiplus::Color color);
+    static Gdiplus::Color GetAccentColor(const std::wstring& accentName, ActionType actionType);
 };
 
 } // namespace sd

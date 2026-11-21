@@ -2,76 +2,137 @@
   "window": {
     "alwaysOnTop": true,
     "columns": 4,
-    "rows": 3,
-    "buttonSize": 96,
-    "spacing": 8,
-    "opacity": 0.95
+    "rows": 2,
+    "buttonSize": 94,
+    "spacing": 10,
+    "opacity": 0.95,
+    "theme": "obsidian",
+    "showSystemStats": true
   },
   "executingFeedbackMs": 800,
-  "buttons": [
+  "profiles": [
     {
-      "id": "notepad",
-      "label": "Bloc Notas",
-      "icon": "icons/notepad.png",
-      "action": {
-        "type": "exec",
-        "path": "C:\\Windows\\System32\\notepad.exe",
-        "args": "",
-        "workDir": "",
-        "hidden": false
-      }
+      "id": "dev",
+      "name": "Dev & Code",
+      "icon": "💻",
+      "buttons": [
+        {
+          "id": "cmd-terminal",
+          "label": "Terminal",
+          "subLabel": "CMD / Console",
+          "icon": "icons/terminal.png",
+          "badge": "CLI",
+          "accent": "purple",
+          "action": {
+            "type": "exec",
+            "path": "C:\\Windows\\System32\\cmd.exe",
+            "args": "/k cd /d C:\\",
+            "workDir": "C:\\",
+            "hidden": false
+          }
+        },
+        {
+          "id": "limpiar-temp",
+          "label": "Limpiar Temp",
+          "subLabel": "clean_temp.bat",
+          "icon": "icons/broom.png",
+          "badge": ".bat",
+          "accent": "emerald",
+          "action": {
+            "type": "batch",
+            "path": "scripts/clean_temp.bat",
+            "hidden": true
+          }
+        },
+        {
+          "id": "web-github",
+          "label": "GitHub",
+          "subLabel": "Repos & PRs",
+          "icon": "icons/web.png",
+          "badge": "Web",
+          "accent": "cyan",
+          "action": {
+            "type": "open",
+            "target": "https://github.com"
+          }
+        },
+        {
+          "id": "notepad",
+          "label": "Bloc Notas",
+          "subLabel": "Editor Rápido",
+          "icon": "icons/notepad.png",
+          "badge": "TXT",
+          "accent": "blue",
+          "action": {
+            "type": "exec",
+            "path": "C:\\Windows\\System32\\notepad.exe",
+            "args": "",
+            "workDir": "",
+            "hidden": false
+          }
+        }
+      ]
     },
     {
-      "id": "calc",
-      "label": "Calculadora",
-      "icon": "icons/calc.png",
-      "action": {
-        "type": "exec",
-        "path": "C:\\Windows\\System32\\calc.exe",
-        "args": "",
-        "workDir": "",
-        "hidden": false
-      }
-    },
-    {
-      "id": "limpiar-temp",
-      "label": "Limpiar Temp",
-      "icon": "icons/broom.png",
-      "action": {
-        "type": "batch",
-        "path": "scripts/clean_temp.bat",
-        "hidden": true
-      }
-    },
-    {
-      "id": "abrir-docs",
-      "label": "Documentos",
-      "icon": "icons/folder.png",
-      "action": {
-        "type": "open",
-        "target": "C:\\Users\\Public\\Documents"
-      }
-    },
-    {
-      "id": "cmd-terminal",
-      "label": "Terminal CMD",
-      "icon": "icons/terminal.png",
-      "action": {
-        "type": "exec",
-        "path": "C:\\Windows\\System32\\cmd.exe",
-        "args": "/k cd /d C:\\",
-        "workDir": "C:\\",
-        "hidden": false
-      }
-    },
-    {
-      "id": "web-github",
-      "label": "GitHub",
-      "icon": "icons/web.png",
-      "action": {
-        "type": "open",
-        "target": "https://github.com"
-      }
+      "id": "tools",
+      "name": "Sistema & Tools",
+      "icon": "⚡",
+      "buttons": [
+        {
+          "id": "calc",
+          "label": "Calculadora",
+          "subLabel": "Windows Calc",
+          "icon": "icons/calc.png",
+          "badge": "APP",
+          "accent": "blue",
+          "action": {
+            "type": "exec",
+            "path": "C:\\Windows\\System32\\calc.exe",
+            "args": "",
+            "workDir": "",
+            "hidden": false
+          }
+        },
+        {
+          "id": "abrir-docs",
+          "label": "Documentos",
+          "subLabel": "Carpeta Pública",
+          "icon": "icons/folder.png",
+          "badge": "DIR",
+          "accent": "amber",
+          "action": {
+            "type": "open",
+            "target": "C:\\Users\\Public\\Documents"
+          }
+        },
+        {
+          "id": "sys-settings",
+          "label": "Configuración",
+          "subLabel": "Ajustes Win11",
+          "icon": "icons/web.png",
+          "badge": "Win11",
+          "accent": "cyan",
+          "action": {
+            "type": "open",
+            "target": "ms-settings:"
+          }
+        },
+        {
+          "id": "taskmgr",
+          "label": "Admin. Tareas",
+          "subLabel": "Monitor Sistema",
+          "icon": "icons/terminal.png",
+          "badge": "MON",
+          "accent": "rose",
+          "action": {
+            "type": "exec",
+            "path": "C:\\Windows\\System32\\Taskmgr.exe",
+            "args": "",
+            "workDir": "",
+            "hidden": false
+          }
+        }
+      ]
     }
   ]
 }

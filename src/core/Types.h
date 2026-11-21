@@ -33,7 +33,10 @@ struct ButtonAction {
 struct ButtonItem {
     std::string id;
     std::wstring label;
+    std::wstring subLabel;
     std::wstring iconPath;
+    std::wstring badge;
+    std::wstring accentColor; // "blue", "emerald", "amber", "rose", "cyan", "purple", "orange"
     ButtonAction action;
 
     // Runtime state
@@ -41,6 +44,14 @@ struct ButtonItem {
     bool isValid = true;
     std::wstring validationError;
     uint64_t stateExpireTick = 0;
+    float animationProgress = 0.0f; // 0.0f a 1.0f para animación shimmer durante ejecución
+};
+
+struct Profile {
+    std::string id;
+    std::wstring name;
+    std::wstring icon; // Emoji o abreviatura (ej. L"💻", L"🎧", L"⚡")
+    std::vector<ButtonItem> buttons;
 };
 
 struct WindowConfig {
@@ -50,18 +61,39 @@ struct WindowConfig {
     int buttonSize = 96;
     int spacing = 8;
     double opacity = 0.95;
+    std::string theme = "obsidian"; // "obsidian", "cyber", "titanium"
+    bool showSystemStats = true;
 };
 
 struct AppConfig {
     WindowConfig window;
-    std::vector<ButtonItem> buttons;
+    std::vector<Profile> profiles;
+    int activeProfileIndex = 0;
     int executingFeedbackMs = 800;
+
+    // Métodos para acceder a los botones del perfil actual
+    const std::vector<ButtonItem>& CurrentButtons() const {
+        if (activeProfileIndex >= 0 && activeProfileIndex < static_cast<int>(profiles.size())) {
+            return profiles[activeProfileIndex].buttons;
+        }
+        static const std::vector<ButtonItem> s_empty;
+        return s_empty;
+    }
+
+    std::vector<ButtonItem>& CurrentButtons() {
+        if (activeProfileIndex >= 0 && activeProfileIndex < static_cast<int>(profiles.size())) {
+            return profiles[activeProfileIndex].buttons;
+        }
+        static std::vector<ButtonItem> s_empty;
+        return s_empty;
+    }
 };
 
 struct WindowSettings {
-    int x = -1; // -1 indicates auto-center on primary monitor
+    int x = -1; // -1 indica autocentrado
     int y = -1;
     bool alwaysOnTop = true;
+    int activeProfile = 0;
 };
 
 } // namespace sd

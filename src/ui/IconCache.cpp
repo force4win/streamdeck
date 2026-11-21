@@ -1,6 +1,8 @@
 #include "ui/IconCache.h"
 #include "core/Logger.h"
 #include "utils/StringUtils.h"
+#include <shellapi.h>
+#include <cwctype>
 
 namespace sd {
 
@@ -45,16 +47,48 @@ Gdiplus::Bitmap* IconCache::GetIcon(const std::wstring& resolvedPath) {
         return nullptr;
     }
 
-    auto bmp = std::make_unique<Gdiplus::Bitmap>(resolvedPath.c_str());
-    if (bmp->GetLastStatus() != Gdiplus::Ok) {
-        Logger::Instance().LogW(LogLevel::Warning, L"No se pudo decodificar icono: " + resolvedPath);
-        m_cache[resolvedPath] = nullptr;
-        return nullptr;
+    std::wstring lowerPath = resolvedPath;
+    for (auto& c : lowerPath) c = towlower(c);
+
+    // 1. Si es un ejecutable (.exe, .dll, .ico), extraer icono nativo de Windows mediante SHGetFileInfoW
+    if (lowerPath.ends_with(L".exe") || lowerPath.ends_with(L".ico") || lowerPath.ends_with(L".dll")) {
+        SHFILEINFOW sfi{};
+        DWORD_PTR res = SHGetFileInfoW(resolvedPath.c_str(), 0, &sfi, sizeof(sfi), SHGFI_ICON | SHGFI_LARGEICON);
+        if (res && sfi.hIcon) {
+            auto bmp = std::unique_ptr<Gdiplus::Bitmap>(Gdiplus::Bitmap::FromHICON(sfi.hIcon));
+            DestroyIcon(sfi.hIcon);
+            if (bmp && bmp->GetLastStatus() == Gdiplus::Ok) {
+                Gdiplus::Bitmap* rawPtr = bmp.get();
+                m_cache[resolvedPath] = std::move(bmp);
+                return rawPtr;
+            }
+        }
     }
 
-    Gdiplus::Bitmap* rawPtr = bmp.get();
-    m_cache[resolvedPath] = std::move(bmp);
-    return rawPtr;
+    // 2. Cargar como imagen directa con GDI+ (PNG, JPG, BMP)
+    auto bmp = std::make_unique<Gdiplus::Bitmap>(resolvedPath.c_str());
+    if (bmp->GetLastStatus() == Gdiplus::Ok) {
+        Gdiplus::Bitmap* rawPtr = bmp.get();
+        m_cache[resolvedPath] = std::move(bmp);
+        return rawPtr;
+    }
+
+    // 3. Fallback: intentar SHGetFileInfoW en caso de ser otro tipo de archivo con icono registrado
+    SHFILEINFOW sfi{};
+    DWORD_PTR res = SHGetFileInfoW(resolvedPath.c_str(), 0, &sfi, sizeof(sfi), SHGFI_ICON | SHGFI_LARGEICON);
+    if (res && sfi.hIcon) {
+        auto fbBmp = std::unique_ptr<Gdiplus::Bitmap>(Gdiplus::Bitmap::FromHICON(sfi.hIcon));
+        DestroyIcon(sfi.hIcon);
+        if (fbBmp && fbBmp->GetLastStatus() == Gdiplus::Ok) {
+            Gdiplus::Bitmap* rawPtr = fbBmp.get();
+            m_cache[resolvedPath] = std::move(fbBmp);
+            return rawPtr;
+        }
+    }
+
+    Logger::Instance().LogW(LogLevel::Warning, L"No se pudo decodificar icono: " + resolvedPath);
+    m_cache[resolvedPath] = nullptr;
+    return nullptr;
 }
 
 } // namespace sd

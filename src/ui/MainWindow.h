@@ -30,8 +30,10 @@ private:
     void TriggerButton(int index);
     void ReloadConfiguration();
     void ToggleAlwaysOnTop();
+    void SelectProfile(int profileIndex);
     void ApplyWindowLayout();
     void SaveWindowState();
+    void UpdateBackdropEffect();
 
     HINSTANCE m_hInstance;
     HWND m_hwnd = nullptr;
@@ -45,10 +47,21 @@ private:
 
     int m_hoveredIndex = -1;
     int m_pressedIndex = -1;
+    int m_hoveredProfileIndex = -1;
+    bool m_hoveredPin = false;
+    bool m_hoveredClose = false;
     bool m_trackingMouse = false;
 
+    std::wstring m_statusMessage;
+    int m_cpuPercent = 0;
+    int m_ramUsedMB = 0;
+
     static constexpr UINT_PTR kFeedbackTimerId = 1001;
-    static constexpr UINT_PTR kTimerTickMs = 50;
+    static constexpr UINT_PTR kAnimTimerId = 1002;
+    static constexpr UINT_PTR kStatsTimerId = 1003;
+    static constexpr UINT_PTR kFeedbackTickMs = 40;
+    static constexpr UINT_PTR kAnimTickMs = 25; // ~40 FPS suave para el shimmer
+    static constexpr UINT_PTR kStatsTickMs = 2000;
 
     enum MenuCommand : WORD {
         CmdReloadConfig = 2001,

@@ -20,6 +20,7 @@ bool SettingsManager::Load(const std::wstring& filePath, WindowSettings& outSett
         outSettings.x = j.value("x", -1);
         outSettings.y = j.value("y", -1);
         outSettings.alwaysOnTop = j.value("alwaysOnTop", true);
+        outSettings.activeProfile = j.value("activeProfile", 0);
 
         // Ensure saved coordinates are within current virtual desktop bounds
         int vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -43,7 +44,8 @@ bool SettingsManager::Save(const std::wstring& filePath, const WindowSettings& s
     json j = {
         {"x", settings.x},
         {"y", settings.y},
-        {"alwaysOnTop", settings.alwaysOnTop}
+        {"alwaysOnTop", settings.alwaysOnTop},
+        {"activeProfile", settings.activeProfile}
     };
 
     std::ofstream file(filePath.c_str(), std::ios::trunc);
