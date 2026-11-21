@@ -373,6 +373,25 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
                 break;
         }
 
+        // M-02: Efectos visuales de arrastre
+        bool isDragSource = (ctx.isDragging && i == ctx.dragSourceIndex);
+        bool isDragTarget = (ctx.isDragging && i == ctx.dragTargetIndex && i != ctx.dragSourceIndex);
+
+        if (isDragSource) {
+            // Opacidad reducida / fantasma en posición de origen
+            colTop = Gdiplus::Color(60, 34, 40, 52);
+            colBottom = Gdiplus::Color(60, 20, 24, 32);
+            borderColor = Gdiplus::Color(60, 100, 110, 130);
+            borderWidth = 1.0f;
+            offsetY = 0.0f;
+        } else if (isDragTarget) {
+            // Indicador de destino
+            colTop = Gdiplus::Color(255, 28, 48, 64);
+            colBottom = Gdiplus::Color(255, 18, 32, 44);
+            borderColor = Gdiplus::Color(255, 6, 182, 212); // Cian brillante
+            borderWidth = 2.2f;
+        }
+
         Gdiplus::RectF shiftedRect = btnRect;
         shiftedRect.Y += offsetY;
 
@@ -383,6 +402,9 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             colTop, colBottom
         );
         Gdiplus::Pen btnPen(borderColor, borderWidth);
+        if (isDragTarget) {
+            btnPen.SetDashStyle(Gdiplus::DashStyleDash);
+        }
         DrawRoundedRect(g, shiftedRect, 14.0f, &btnGradient, &btnPen);
 
         // Bisel superior iluminado de 1px (efecto tecla táctil)
@@ -477,6 +499,109 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 2.0f, shiftedRect.Width - 8.0f, shiftedRect.Height - iconAreaHeight - 6.0f);
             Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, 240, 244, 252));
             g.DrawString(btn.label.c_str(), -1, &regularFont, labelRect, &centerFormat, &textBrush);
+        }
+    }
+
+    // ==========================================
+    // 3.4 Botón Fantasma Flotante (M-02 Drag & Drop)
+    // ==========================================
+    if (ctx.isDragging && ctx.dragSourceIndex >= 0 && ctx.dragSourceIndex < static_cast<int>(currentButtons.size())) {
+        const auto& dragBtn = currentButtons[ctx.dragSourceIndex];
+        float ghostW = static_cast<float>(config.window.buttonSize);
+        float ghostH = static_cast<float>(config.window.buttonSize);
+        Gdiplus::RectF ghostRect(
+            static_cast<float>(ctx.dragCursorPos.x) - ghostW * 0.5f,
+            static_cast<float>(ctx.dragCursorPos.y) - ghostH * 0.5f,
+            ghostW,
+            ghostH
+        );
+
+        // Sombra de elevación profunda
+        Gdiplus::RectF shadowRect = ghostRect;
+        shadowRect.X += 5.0f;
+        shadowRect.Y += 6.0f;
+        Gdiplus::SolidBrush shadowBrush(Gdiplus::Color(120, 0, 0, 0));
+        DrawRoundedRect(g, shadowRect, 16.0f, &shadowBrush, nullptr);
+
+        // Cuerpo flotante semitransparente con iluminación
+        Gdiplus::Color ghostTop(220, 48, 58, 78);
+        Gdiplus::Color ghostBottom(220, 24, 30, 42);
+        Gdiplus::LinearGradientBrush ghostGradient(
+            Gdiplus::PointF(ghostRect.X, ghostRect.Y),
+            Gdiplus::PointF(ghostRect.X, ghostRect.Y + ghostRect.Height),
+            ghostTop, ghostBottom
+        );
+        Gdiplus::Color ghostAccent = GetAccentColor(dragBtn.accentColor, dragBtn.action.type);
+        Gdiplus::Pen ghostPen(ghostAccent, 2.5f);
+        DrawRoundedRect(g, ghostRect, 14.0f, &ghostGradient, &ghostPen);
+
+        // Bisel superior de tecla
+        Gdiplus::Pen gHighlightPen(Gdiplus::Color(100, 255, 255, 255), 1.0f);
+        g.DrawArc(&gHighlightPen, ghostRect.X + 3.0f, ghostRect.Y + 1.0f, 22.0f, 22.0f, 180.0f, 90.0f);
+        g.DrawLine(&gHighlightPen, ghostRect.X + 14.0f, ghostRect.Y + 1.0f, ghostRect.X + ghostRect.Width - 14.0f, ghostRect.Y + 1.0f);
+        g.DrawArc(&gHighlightPen, ghostRect.X + ghostRect.Width - 25.0f, ghostRect.Y + 1.0f, 22.0f, 22.0f, 270.0f, 90.0f);
+
+        // Badge en botón fantasma
+        if (!dragBtn.badge.empty()) {
+            float bW = std::min(45.0f, static_cast<float>(dragBtn.badge.length() * 7 + 10));
+            Gdiplus::RectF bRect(ghostRect.X + ghostRect.Width - bW - 6.0f, ghostRect.Y + 6.0f, bW, 14.0f);
+            Gdiplus::SolidBrush bFill(Gdiplus::Color(220, 10, 12, 18));
+            Gdiplus::Pen bStroke(Gdiplus::Color(120, 255, 255, 255), 0.8f);
+            DrawRoundedRect(g, bRect, 4.0f, &bFill, &bStroke);
+            Gdiplus::SolidBrush bText(Gdiplus::Color(255, 255, 255, 255));
+            g.DrawString(dragBtn.badge.c_str(), -1, &badgeFont, bRect, &centerFormat, &bText);
+        }
+
+        // Icono en botón fantasma
+        float gIconArea = ghostRect.Height * (dragBtn.subLabel.empty() ? 0.60f : 0.54f);
+        float gIconSize = std::min(ghostRect.Width * 0.42f, gIconArea * 0.76f);
+        Gdiplus::RectF gIconRect(
+            ghostRect.X + (ghostRect.Width - gIconSize) * 0.5f,
+            ghostRect.Y + (gIconArea - gIconSize) * 0.55f + 4.0f,
+            gIconSize, gIconSize
+        );
+
+        bool isEmoji = false;
+        if (!dragBtn.iconPath.empty() && dragBtn.iconPath.length() <= 4) {
+            if (dragBtn.iconPath.find(L'.') == std::wstring::npos &&
+                dragBtn.iconPath.find(L'\\') == std::wstring::npos &&
+                dragBtn.iconPath.find(L'/') == std::wstring::npos) {
+                isEmoji = true;
+            }
+        }
+
+        if (isEmoji) {
+            Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
+            Gdiplus::Font emojiFont(&emojiFamily, gIconSize * 0.58f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+            Gdiplus::SolidBrush emojiBrush(Gdiplus::Color(255, 255, 255, 255));
+            g.DrawString(dragBtn.iconPath.c_str(), -1, &emojiFont, gIconRect, &centerFormat, &emojiBrush);
+        } else {
+            std::wstring resolvedIcon = utils::ResolvePath(baseDir, dragBtn.iconPath);
+            Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
+            if (!bmp && dragBtn.action.type == ActionType::Exec && !dragBtn.action.path.empty()) {
+                std::wstring exeResolved = utils::ResolvePath(baseDir, dragBtn.action.path);
+                bmp = iconCache.GetIcon(exeResolved);
+            }
+            if (bmp) {
+                g.DrawImage(bmp, gIconRect);
+            } else {
+                DrawFallbackGlyph(g, dragBtn.action.type, gIconRect, ghostAccent);
+            }
+        }
+
+        // Texto en botón fantasma
+        if (!dragBtn.subLabel.empty()) {
+            Gdiplus::RectF gLabelRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea, ghostRect.Width - 8.0f, 15.0f);
+            Gdiplus::SolidBrush gTextBrush(Gdiplus::Color(255, 255, 255, 255));
+            g.DrawString(dragBtn.label.c_str(), -1, &headerFont, gLabelRect, &centerFormat, &gTextBrush);
+
+            Gdiplus::RectF gSubRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 14.0f, ghostRect.Width - 8.0f, 13.0f);
+            Gdiplus::SolidBrush gSubBrush(Gdiplus::Color(220, 200, 210, 225));
+            g.DrawString(dragBtn.subLabel.c_str(), -1, &smallFont, gSubRect, &centerFormat, &gSubBrush);
+        } else {
+            Gdiplus::RectF gLabelRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 2.0f, ghostRect.Width - 8.0f, ghostRect.Height - gIconArea - 6.0f);
+            Gdiplus::SolidBrush gTextBrush(Gdiplus::Color(255, 255, 255, 255));
+            g.DrawString(dragBtn.label.c_str(), -1, &regularFont, gLabelRect, &centerFormat, &gTextBrush);
         }
     }
 

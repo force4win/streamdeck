@@ -2,6 +2,7 @@
 #include "ui/GridEngine.h"
 #include "ui/ConfigDialog.h"
 #include "core/ConfigLoader.h"
+#include "core/ConfigWriter.h"
 #include "core/SettingsManager.h"
 #include "core/Logger.h"
 #include "exec/ProcessLauncher.h"
@@ -183,19 +184,21 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
         case WM_MOUSELEAVE: {
             m_trackingMouse = false;
-            auto& buttons = m_config.CurrentButtons();
-            if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
-                auto& btn = buttons[m_hoveredIndex];
-                if (btn.state == ButtonState::Hover || btn.state == ButtonState::Pressed) {
-                    btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
+            if (!m_dragging) {
+                auto& buttons = m_config.CurrentButtons();
+                if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
+                    auto& btn = buttons[m_hoveredIndex];
+                    if (btn.state == ButtonState::Hover || btn.state == ButtonState::Pressed) {
+                        btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
+                    }
                 }
+                m_hoveredIndex = -1;
+                m_pressedIndex = -1;
+                m_hoveredProfileIndex = -1;
+                m_hoveredPin = false;
+                m_hoveredClose = false;
+                InvalidateRect(m_hwnd, nullptr, FALSE);
             }
-            m_hoveredIndex = -1;
-            m_pressedIndex = -1;
-            m_hoveredProfileIndex = -1;
-            m_hoveredPin = false;
-            m_hoveredClose = false;
-            InvalidateRect(m_hwnd, nullptr, FALSE);
             return 0;
         }
 
@@ -225,6 +228,20 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         case WM_COMMAND:
             OnCommand(LOWORD(wParam));
             return 0;
+
+        case WM_SETCURSOR:
+            if (m_dragging) {
+                SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                return TRUE;
+            }
+            return DefWindowProcW(m_hwnd, uMsg, wParam, lParam);
+
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE && m_dragging) {
+                CancelDrag();
+                return 0;
+            }
+            return DefWindowProcW(m_hwnd, uMsg, wParam, lParam);
 
         case WM_EXITSIZEMOVE:
             SaveWindowState();
@@ -266,6 +283,10 @@ void MainWindow::OnPaint() {
     ctx.statusMessage = m_statusMessage;
     ctx.cpuPercent = m_cpuPercent;
     ctx.ramUsedMB = m_ramUsedMB;
+    ctx.isDragging = m_dragging;
+    ctx.dragSourceIndex = m_dragSourceIndex;
+    ctx.dragTargetIndex = m_dragTargetIndex;
+    ctx.dragCursorPos = m_dragCursorPos;
 
     GridEngine::Render(memDC, clientRect, m_config, m_baseDir, m_iconCache, ctx);
 
@@ -286,6 +307,35 @@ void MainWindow::OnMouseMove(POINT pt) {
         tme.hwndTrack = m_hwnd;
         TrackMouseEvent(&tme);
         m_trackingMouse = true;
+    }
+
+    // M-02: Manejo de arrastre en curso
+    if (m_dragging) {
+        m_dragCursorPos = pt;
+        auto& buttons = m_config.CurrentButtons();
+        int newTarget = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+        if (newTarget != m_dragTargetIndex) {
+            m_dragTargetIndex = newTarget;
+        }
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
+
+    // M-02: Comprobar umbral para iniciar arrastre
+    if (m_pressedIndex >= 0) {
+        int dx = pt.x - m_dragStartPt.x;
+        int dy = pt.y - m_dragStartPt.y;
+        uint64_t elapsed = GetTickCount64() - m_pressStartTick;
+
+        if ((dx * dx + dy * dy >= 25) || (elapsed >= 300)) {
+            auto& buttons = m_config.CurrentButtons();
+            if (m_pressedIndex < static_cast<int>(buttons.size())) {
+                if (buttons[m_pressedIndex].state != ButtonState::Executing) {
+                    StartDrag(m_pressedIndex);
+                    return;
+                }
+            }
+        }
     }
 
     RECT clientRect{};
@@ -378,6 +428,10 @@ void MainWindow::OnLButtonDown(POINT pt) {
         if (btn.state == ButtonState::Executing) return; // Anti-doble clic
 
         m_pressedIndex = hitBtn;
+        m_pressStartTick = GetTickCount64();
+        m_dragStartPt = pt;
+        m_dragCursorPos = pt;
+
         if (btn.isValid) {
             btn.state = ButtonState::Pressed;
             InvalidateRect(m_hwnd, nullptr, FALSE);
@@ -387,6 +441,13 @@ void MainWindow::OnLButtonDown(POINT pt) {
 }
 
 void MainWindow::OnLButtonUp(POINT pt) {
+    if (m_dragging) {
+        auto& buttons = m_config.CurrentButtons();
+        int hit = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+        EndDrag(hit);
+        return;
+    }
+
     if (GetCapture() == m_hwnd) {
         ReleaseCapture();
     }
@@ -408,6 +469,67 @@ void MainWindow::OnLButtonUp(POINT pt) {
             }
         }
     }
+}
+
+void MainWindow::StartDrag(int index) {
+    auto& buttons = m_config.CurrentButtons();
+    if (index < 0 || index >= static_cast<int>(buttons.size())) return;
+
+    m_dragging = true;
+    m_dragSourceIndex = index;
+    m_dragTargetIndex = index;
+    m_statusMessage = L"Reordenando: " + buttons[index].label + L" (suelta en otro botón, ESC para cancelar)";
+    SetCursor(LoadCursorW(nullptr, IDC_HAND));
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::EndDrag(int targetIndex) {
+    auto& buttons = m_config.CurrentButtons();
+    if (m_dragSourceIndex >= 0 && targetIndex >= 0 &&
+        targetIndex < static_cast<int>(buttons.size()) &&
+        m_dragSourceIndex != targetIndex) {
+        std::swap(buttons[m_dragSourceIndex], buttons[targetIndex]);
+        ConfigWriter::WriteToFile(m_configPath, m_config);
+        m_statusMessage = L"Botones reordenados con éxito";
+    } else {
+        m_statusMessage = L"Listo • Stream Deck Virtual activo";
+    }
+
+    if (m_dragSourceIndex >= 0 && m_dragSourceIndex < static_cast<int>(buttons.size())) {
+        auto& btn = buttons[m_dragSourceIndex];
+        btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
+    }
+
+    m_dragging = false;
+    m_dragSourceIndex = -1;
+    m_dragTargetIndex = -1;
+    m_pressedIndex = -1;
+
+    if (GetCapture() == m_hwnd) {
+        ReleaseCapture();
+    }
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::CancelDrag() {
+    if (!m_dragging) return;
+
+    auto& buttons = m_config.CurrentButtons();
+    if (m_dragSourceIndex >= 0 && m_dragSourceIndex < static_cast<int>(buttons.size())) {
+        auto& btn = buttons[m_dragSourceIndex];
+        btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
+    }
+
+    m_dragging = false;
+    m_dragSourceIndex = -1;
+    m_dragTargetIndex = -1;
+    m_pressedIndex = -1;
+
+    if (GetCapture() == m_hwnd) {
+        ReleaseCapture();
+    }
+    m_statusMessage = L"Reordenamiento cancelado";
+    InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
 void MainWindow::TriggerButton(int index) {

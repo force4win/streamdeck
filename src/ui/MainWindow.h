@@ -35,6 +35,11 @@ private:
     void SaveWindowState();
     void UpdateBackdropEffect();
 
+    // M-02: Drag & Drop
+    void StartDrag(int index);
+    void EndDrag(int targetIndex);
+    void CancelDrag();
+
     HINSTANCE m_hInstance;
     HWND m_hwnd = nullptr;
     std::wstring m_baseDir;
@@ -51,6 +56,14 @@ private:
     bool m_hoveredPin = false;
     bool m_hoveredClose = false;
     bool m_trackingMouse = false;
+
+    // M-02: Drag & Drop state
+    bool m_dragging = false;
+    int m_dragSourceIndex = -1;
+    int m_dragTargetIndex = -1;
+    POINT m_dragStartPt{ 0, 0 };
+    POINT m_dragCursorPos{ 0, 0 };
+    uint64_t m_pressStartTick = 0;
 
     std::wstring m_statusMessage;
     int m_cpuPercent = 0;

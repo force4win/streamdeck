@@ -99,7 +99,7 @@ src/
 | ID | Nombre | Prioridad | Estado | Dependencias |
 |:---|:---|:---|:---|:---|
 | M-01 | Editor Visual de Configuración (config.json GUI) | 🔴 Alta | ✅ COMPLETADA | — |
-| M-02 | Drag & Drop para Reordenar Botones | 🟡 Media | 🔲 PENDIENTE | — |
+| M-02 | Drag & Drop para Reordenar Botones | 🟡 Media | ✅ COMPLETADA | — |
 | M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | 🔲 PENDIENTE | — |
 | M-04 | Icono en System Tray con Minimización | 🟡 Media | 🔲 PENDIENTE | — |
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | 🔲 PENDIENTE | — |
@@ -359,11 +359,19 @@ void MainWindow::EndDrag(int targetIndex) {
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-21  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/GridEngine.h` (agregados campos de arrastre a `RenderContext`: `isDragging`, `dragSourceIndex`, `dragTargetIndex`, `dragCursorPos`)  
+> - `src/ui/GridEngine.cpp` (renderizado de botón de origen atenuado, indicador de celda destino con borde punteado cian y botón fantasma flotante con sombra y bisel siguiendo el cursor)  
+> - `src/ui/MainWindow.h` (agregados métodos `StartDrag`, `EndDrag`, `CancelDrag` y miembros de estado de arrastre)  
+> - `src/ui/MainWindow.cpp` (detección de arrastre por umbral de distancia >5px o tiempo >300ms, captura de ratón, cursor `IDC_HAND`, tecla ESC para cancelar e intercambio con persistencia automática en `config.json`)  
+> 
+> **Notas:**  
+> - El arrastre se inicia únicamente cuando el usuario mantiene presionado el botón y mueve el ratón más de 5px o sostiene el clic por más de 300ms, distinguiendo clics rápidos normales de intención de arrastre.
+> - Al soltar sobre otro botón, se realiza un `std::swap` de las dos posiciones y se persiste de inmediato con `ConfigWriter::WriteToFile()`.
+> - Presionar `ESC` en cualquier momento o soltar fuera de botones válidos cancela el arrastre sin alterar el archivo de configuración.
 
 ---
 

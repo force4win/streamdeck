@@ -17,6 +17,12 @@ struct RenderContext {
     std::wstring statusMessage;
     int cpuPercent = 0;
     int ramUsedMB = 0;
+
+    // M-02: Drag & Drop
+    bool isDragging = false;
+    int dragSourceIndex = -1;
+    int dragTargetIndex = -1;
+    POINT dragCursorPos{ 0, 0 };
 };
 
 class GridEngine {
