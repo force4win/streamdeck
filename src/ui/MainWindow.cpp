@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "ui/GridEngine.h"
+#include "ui/ConfigDialog.h"
 #include "core/ConfigLoader.h"
 #include "core/SettingsManager.h"
 #include "core/Logger.h"
@@ -535,11 +536,12 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(profileSubMenu), L"Cambiar Perfil");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, CmdOpenConfigEditor, L"Configuración visual (Editor GUI)...");
     AppendMenuW(menu, MF_STRING, CmdReloadConfig, L"Recargar configuracion (config.json)");
     AppendMenuW(menu, MF_STRING | (m_settings.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED),
                 CmdToggleTopMost, L"Siempre visible (Always on Top)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, CmdOpenConfigFile, L"Editar config.json");
+    AppendMenuW(menu, MF_STRING, CmdOpenConfigFile, L"Editar config.json (Manual)");
     AppendMenuW(menu, MF_STRING, CmdOpenLogFile, L"Abrir streamdeck.log");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdExit, L"Salir");
@@ -559,6 +561,13 @@ void MainWindow::OnCommand(WORD cmdId) {
         case CmdReloadConfig:
             ReloadConfiguration();
             break;
+        case CmdOpenConfigEditor: {
+            AppConfig newConfig = m_config;
+            if (ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig)) {
+                ReloadConfiguration();
+            }
+            break;
+        }
         case CmdToggleTopMost:
             ToggleAlwaysOnTop();
             break;

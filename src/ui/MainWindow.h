@@ -68,7 +68,8 @@ private:
         CmdToggleTopMost = 2002,
         CmdOpenConfigFile = 2003,
         CmdOpenLogFile = 2004,
-        CmdExit = 2005
+        CmdExit = 2005,
+        CmdOpenConfigEditor = 2006
     };
 };
 

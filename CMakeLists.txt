@@ -24,11 +24,13 @@ set(SOURCES
     src/main.cpp
     src/core/Logger.cpp
     src/core/ConfigLoader.cpp
+    src/core/ConfigWriter.cpp
     src/core/SettingsManager.cpp
     src/exec/ProcessLauncher.cpp
     src/ui/IconCache.cpp
     src/ui/GridEngine.cpp
     src/ui/MainWindow.cpp
+    src/ui/ConfigDialog.cpp
     resources/app.rc
 )
 
@@ -44,6 +46,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     shell32
     shlwapi
     dwmapi
+    comctl32
+    comdlg32
+    ole32
 )
 
 if(MSVC)

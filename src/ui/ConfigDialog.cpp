@@ -1,0 +1,935 @@
+#include "ui/ConfigDialog.h"
+#include "core/ConfigWriter.h"
+#include "core/ConfigLoader.h"
+#include "core/Logger.h"
+#include "utils/StringUtils.h"
+
+#include <windows.h>
+#include <commctrl.h>
+#include <commdlg.h>
+#include <shlobj.h>
+#include <vector>
+#include <string>
+#include <sstream>
+#include <iomanip>
+#include <algorithm>
+
+#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "ole32.lib")
+
+namespace sd {
+
+namespace {
+
+// Control IDs
+enum ControlIds : int {
+    IDC_TAB_MAIN = 100,
+
+    // Tab 1: Ventana
+    IDC_SLIDER_COLS = 110,
+    IDC_LABEL_COLS_VAL,
+    IDC_SLIDER_ROWS,
+    IDC_LABEL_ROWS_VAL,
+    IDC_SLIDER_BTNSIZE,
+    IDC_LABEL_BTNSIZE_VAL,
+    IDC_SLIDER_SPACING,
+    IDC_LABEL_SPACING_VAL,
+    IDC_SLIDER_OPACITY,
+    IDC_LABEL_OPACITY_VAL,
+    IDC_COMBO_THEME,
+    IDC_CHECK_TOPMOST,
+    IDC_CHECK_STATS,
+    IDC_SLIDER_FEEDBACK,
+    IDC_LABEL_FEEDBACK_VAL,
+
+    // Tab 2: Perfiles
+    IDC_LIST_PROFILES = 200,
+    IDC_BTN_PROF_ADD,
+    IDC_BTN_PROF_DUP,
+    IDC_BTN_PROF_DEL,
+    IDC_BTN_PROF_UP,
+    IDC_BTN_PROF_DOWN,
+    IDC_EDIT_PROF_NAME,
+    IDC_EDIT_PROF_ICON,
+    IDC_EDIT_PROF_ID,
+
+    // Tab 3: Botones
+    IDC_LIST_BUTTONS = 300,
+    IDC_BTN_BTN_ADD,
+    IDC_BTN_BTN_DUP,
+    IDC_BTN_BTN_DEL,
+    IDC_BTN_BTN_UP,
+    IDC_BTN_BTN_DOWN,
+    IDC_EDIT_BTN_LABEL,
+    IDC_EDIT_BTN_SUBLABEL,
+    IDC_EDIT_BTN_ICON,
+    IDC_BTN_BROWSE_ICON,
+    IDC_EDIT_BTN_BADGE,
+    IDC_COMBO_BTN_ACCENT,
+    IDC_COMBO_BTN_ACTIONTYPE,
+    IDC_LABEL_BTN_PATH,
+    IDC_EDIT_BTN_PATH,
+    IDC_BTN_BROWSE_PATH,
+    IDC_EDIT_BTN_ARGS,
+    IDC_EDIT_BTN_WORKDIR,
+    IDC_BTN_BROWSE_WORKDIR,
+    IDC_CHECK_BTN_HIDDEN,
+
+    // Bottom Bar
+    IDC_BTN_PREVIEW = 400,
+    IDC_BTN_SAVE,
+    IDC_BTN_CANCEL,
+    IDC_LABEL_STATUS
+};
+
+struct DialogState {
+    HWND hDlg = nullptr;
+    HWND hParent = nullptr;
+    std::wstring configFilePath;
+    std::wstring baseDir;
+
+    AppConfig editConfig;
+    int currentTab = 0;
+    int selectedProfile = 0;
+    int selectedButton = -1;
+    bool saved = false;
+
+    HFONT hFontNormal = nullptr;
+    HFONT hFontBold = nullptr;
+    HFONT hFontStatus = nullptr;
+
+    // Groups of controls per tab for showing/hiding
+    std::vector<HWND> controlsTab0;
+    std::vector<HWND> controlsTab1;
+    std::vector<HWND> controlsTab2;
+
+    // Handles to controls for fast access
+    HWND hTab = nullptr;
+
+    // Tab 0
+    HWND hSliderCols = nullptr, hLabelColsVal = nullptr;
+    HWND hSliderRows = nullptr, hLabelRowsVal = nullptr;
+    HWND hSliderBtnSize = nullptr, hLabelBtnSizeVal = nullptr;
+    HWND hSliderSpacing = nullptr, hLabelSpacingVal = nullptr;
+    HWND hSliderOpacity = nullptr, hLabelOpacityVal = nullptr;
+    HWND hComboTheme = nullptr;
+    HWND hCheckTopmost = nullptr, hCheckStats = nullptr;
+    HWND hSliderFeedback = nullptr, hLabelFeedbackVal = nullptr;
+
+    // Tab 1
+    HWND hListProfiles = nullptr;
+    HWND hEditProfName = nullptr;
+    HWND hEditProfIcon = nullptr;
+    HWND hEditProfId = nullptr;
+
+    // Tab 2
+    HWND hListButtons = nullptr;
+    HWND hEditBtnLabel = nullptr;
+    HWND hEditBtnSubLabel = nullptr;
+    HWND hEditBtnIcon = nullptr;
+    HWND hEditBtnBadge = nullptr;
+    HWND hComboBtnAccent = nullptr;
+    HWND hComboBtnActionType = nullptr;
+    HWND hLabelBtnPath = nullptr;
+    HWND hEditBtnPath = nullptr;
+    HWND hBtnBrowsePath = nullptr;
+    HWND hEditBtnArgs = nullptr;
+    HWND hEditBtnWorkDir = nullptr;
+    HWND hCheckBtnHidden = nullptr;
+
+    // Status label
+    HWND hLabelStatus = nullptr;
+};
+
+std::wstring GetWindowTextString(HWND hWnd) {
+    int len = GetWindowTextLengthW(hWnd);
+    if (len <= 0) return L"";
+    std::wstring buf(len + 1, 0);
+    GetWindowTextW(hWnd, &buf[0], len + 1);
+    buf.resize(len);
+    return buf;
+}
+
+std::wstring BrowseForFile(HWND parent, const wchar_t* filter, const wchar_t* title) {
+    wchar_t filename[MAX_PATH] = { 0 };
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = parent;
+    ofn.lpstrFilter = filter;
+    ofn.lpstrFile = filename;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrTitle = title;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameW(&ofn)) {
+        return std::wstring(filename);
+    }
+    return L"";
+}
+
+std::wstring BrowseForFolder(HWND parent, const wchar_t* title) {
+    BROWSEINFOW bi{};
+    bi.hwndOwner = parent;
+    bi.lpszTitle = title;
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (pidl) {
+        wchar_t path[MAX_PATH] = { 0 };
+        if (SHGetPathFromIDListW(pidl, path)) {
+            CoTaskMemFree(pidl);
+            return std::wstring(path);
+        }
+        CoTaskMemFree(pidl);
+    }
+    return L"";
+}
+
+void SetControlFont(HWND hWnd, HFONT hFont) {
+    SendMessageW(hWnd, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
+}
+
+// Actualizar textos dinámicos de sliders
+void UpdateSliderLabels(DialogState& state) {
+    int cols = static_cast<int>(SendMessageW(state.hSliderCols, TBM_GETPOS, 0, 0));
+    int rows = static_cast<int>(SendMessageW(state.hSliderRows, TBM_GETPOS, 0, 0));
+    int bSize = static_cast<int>(SendMessageW(state.hSliderBtnSize, TBM_GETPOS, 0, 0));
+    int spc = static_cast<int>(SendMessageW(state.hSliderSpacing, TBM_GETPOS, 0, 0));
+    int opc = static_cast<int>(SendMessageW(state.hSliderOpacity, TBM_GETPOS, 0, 0));
+    int fdbk = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
+
+    SetWindowTextW(state.hLabelColsVal, std::to_wstring(cols).c_str());
+    SetWindowTextW(state.hLabelRowsVal, std::to_wstring(rows).c_str());
+    SetWindowTextW(state.hLabelBtnSizeVal, (std::to_wstring(bSize) + L" px").c_str());
+    SetWindowTextW(state.hLabelSpacingVal, (std::to_wstring(spc) + L" px").c_str());
+    SetWindowTextW(state.hLabelOpacityVal, (std::to_wstring(opc) + L" %").c_str());
+    SetWindowTextW(state.hLabelFeedbackVal, (std::to_wstring(fdbk) + L" ms").c_str());
+}
+
+void SwitchTab(DialogState& state, int newTab) {
+    state.currentTab = newTab;
+    for (HWND h : state.controlsTab0) ShowWindow(h, newTab == 0 ? SW_SHOW : SW_HIDE);
+    for (HWND h : state.controlsTab1) ShowWindow(h, newTab == 1 ? SW_SHOW : SW_HIDE);
+    for (HWND h : state.controlsTab2) ShowWindow(h, newTab == 2 ? SW_SHOW : SW_HIDE);
+}
+
+void RefreshProfilesList(DialogState& state) {
+    SendMessageW(state.hListProfiles, LB_RESETCONTENT, 0, 0);
+    for (size_t i = 0; i < state.editConfig.profiles.size(); ++i) {
+        const auto& p = state.editConfig.profiles[i];
+        std::wstring display = (p.icon.empty() ? L"" : (p.icon + L" ")) + p.name;
+        SendMessageW(state.hListProfiles, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(display.c_str()));
+    }
+
+    if (state.selectedProfile >= static_cast<int>(state.editConfig.profiles.size())) {
+        state.selectedProfile = static_cast<int>(state.editConfig.profiles.size()) - 1;
+    }
+    if (state.selectedProfile < 0 && !state.editConfig.profiles.empty()) {
+        state.selectedProfile = 0;
+    }
+
+    if (state.selectedProfile >= 0) {
+        SendMessageW(state.hListProfiles, LB_SETCURSEL, state.selectedProfile, 0);
+        const auto& prof = state.editConfig.profiles[state.selectedProfile];
+        SetWindowTextW(state.hEditProfName, prof.name.c_str());
+        SetWindowTextW(state.hEditProfIcon, prof.icon.c_str());
+        SetWindowTextW(state.hEditProfId, utils::Utf8ToWide(prof.id).c_str());
+    } else {
+        SetWindowTextW(state.hEditProfName, L"");
+        SetWindowTextW(state.hEditProfIcon, L"");
+        SetWindowTextW(state.hEditProfId, L"");
+    }
+}
+
+void SaveCurrentButtonDetail(DialogState& state) {
+    if (state.selectedProfile < 0 || state.selectedProfile >= static_cast<int>(state.editConfig.profiles.size())) return;
+    auto& prof = state.editConfig.profiles[state.selectedProfile];
+    if (state.selectedButton < 0 || state.selectedButton >= static_cast<int>(prof.buttons.size())) return;
+
+    auto& btn = prof.buttons[state.selectedButton];
+    btn.label = GetWindowTextString(state.hEditBtnLabel);
+    btn.subLabel = GetWindowTextString(state.hEditBtnSubLabel);
+    btn.iconPath = GetWindowTextString(state.hEditBtnIcon);
+    btn.badge = GetWindowTextString(state.hEditBtnBadge);
+
+    // Accent
+    int selAccent = static_cast<int>(SendMessageW(state.hComboBtnAccent, CB_GETCURSEL, 0, 0));
+    const wchar_t* accents[] = { L"", L"blue", L"emerald", L"amber", L"rose", L"cyan", L"purple", L"orange" };
+    if (selAccent >= 0 && selAccent < 8) {
+        btn.accentColor = accents[selAccent];
+    }
+
+    // Action type
+    int selType = static_cast<int>(SendMessageW(state.hComboBtnActionType, CB_GETCURSEL, 0, 0));
+    std::wstring pathOrTarget = GetWindowTextString(state.hEditBtnPath);
+    if (selType == 0) { // Exec
+        btn.action.type = ActionType::Exec;
+        btn.action.path = pathOrTarget;
+        btn.action.target.clear();
+    } else if (selType == 1) { // Batch
+        btn.action.type = ActionType::Batch;
+        btn.action.path = pathOrTarget;
+        btn.action.target.clear();
+    } else { // Open
+        btn.action.type = ActionType::Open;
+        btn.action.target = pathOrTarget;
+        btn.action.path.clear();
+    }
+
+    btn.action.args = GetWindowTextString(state.hEditBtnArgs);
+    btn.action.workDir = GetWindowTextString(state.hEditBtnWorkDir);
+    btn.action.hidden = (SendMessageW(state.hCheckBtnHidden, BM_GETCHECK, 0, 0) == BST_CHECKED);
+}
+
+void RefreshButtonsList(DialogState& state) {
+    SendMessageW(state.hListButtons, LB_RESETCONTENT, 0, 0);
+    if (state.selectedProfile < 0 || state.selectedProfile >= static_cast<int>(state.editConfig.profiles.size())) {
+        return;
+    }
+
+    const auto& prof = state.editConfig.profiles[state.selectedProfile];
+    for (size_t i = 0; i < prof.buttons.size(); ++i) {
+        const auto& btn = prof.buttons[i];
+        std::wstring typeStr = L"[exec]";
+        if (btn.action.type == ActionType::Batch) typeStr = L"[batch]";
+        else if (btn.action.type == ActionType::Open) typeStr = L"[open]";
+
+        std::wstring itemStr = std::to_wstring(i + 1) + L". " + typeStr + L" " +
+                               (btn.label.empty() ? L"(Sin título)" : btn.label);
+        SendMessageW(state.hListButtons, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(itemStr.c_str()));
+    }
+
+    if (state.selectedButton >= static_cast<int>(prof.buttons.size())) {
+        state.selectedButton = static_cast<int>(prof.buttons.size()) - 1;
+    }
+    if (state.selectedButton < 0 && !prof.buttons.empty()) {
+        state.selectedButton = 0;
+    }
+
+    if (state.selectedButton >= 0) {
+        SendMessageW(state.hListButtons, LB_SETCURSEL, state.selectedButton, 0);
+        const auto& btn = prof.buttons[state.selectedButton];
+
+        SetWindowTextW(state.hEditBtnLabel, btn.label.c_str());
+        SetWindowTextW(state.hEditBtnSubLabel, btn.subLabel.c_str());
+        SetWindowTextW(state.hEditBtnIcon, btn.iconPath.c_str());
+        SetWindowTextW(state.hEditBtnBadge, btn.badge.c_str());
+
+        // ComboBox Accent
+        const wchar_t* accents[] = { L"", L"blue", L"emerald", L"amber", L"rose", L"cyan", L"purple", L"orange" };
+        int accentIndex = 0;
+        for (int a = 1; a < 8; ++a) {
+            if (btn.accentColor == accents[a]) { accentIndex = a; break; }
+        }
+        SendMessageW(state.hComboBtnAccent, CB_SETCURSEL, accentIndex, 0);
+
+        // Action Type
+        int typeIndex = 0;
+        if (btn.action.type == ActionType::Batch) typeIndex = 1;
+        else if (btn.action.type == ActionType::Open) typeIndex = 2;
+        SendMessageW(state.hComboBtnActionType, CB_SETCURSEL, typeIndex, 0);
+
+        // Path or Target
+        if (typeIndex == 2) {
+            SetWindowTextW(state.hLabelBtnPath, L"Destino (URL/Carpeta):");
+            SetWindowTextW(state.hEditBtnPath, btn.action.target.c_str());
+        } else {
+            SetWindowTextW(state.hLabelBtnPath, L"Ruta ejecutable / script:");
+            SetWindowTextW(state.hEditBtnPath, btn.action.path.c_str());
+        }
+
+        SetWindowTextW(state.hEditBtnArgs, btn.action.args.c_str());
+        SetWindowTextW(state.hEditBtnWorkDir, btn.action.workDir.c_str());
+        SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, btn.action.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
+    } else {
+        SetWindowTextW(state.hEditBtnLabel, L"");
+        SetWindowTextW(state.hEditBtnSubLabel, L"");
+        SetWindowTextW(state.hEditBtnIcon, L"");
+        SetWindowTextW(state.hEditBtnBadge, L"");
+        SendMessageW(state.hComboBtnAccent, CB_SETCURSEL, 0, 0);
+        SendMessageW(state.hComboBtnActionType, CB_SETCURSEL, 0, 0);
+        SetWindowTextW(state.hLabelBtnPath, L"Ruta ejecutable:");
+        SetWindowTextW(state.hEditBtnPath, L"");
+        SetWindowTextW(state.hEditBtnArgs, L"");
+        SetWindowTextW(state.hEditBtnWorkDir, L"");
+        SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, BST_CHECKED, 0);
+    }
+}
+
+void ReadAllData(DialogState& state) {
+    // 1. Tab Ventana
+    state.editConfig.window.columns = static_cast<int>(SendMessageW(state.hSliderCols, TBM_GETPOS, 0, 0));
+    state.editConfig.window.rows = static_cast<int>(SendMessageW(state.hSliderRows, TBM_GETPOS, 0, 0));
+    state.editConfig.window.buttonSize = static_cast<int>(SendMessageW(state.hSliderBtnSize, TBM_GETPOS, 0, 0));
+    state.editConfig.window.spacing = static_cast<int>(SendMessageW(state.hSliderSpacing, TBM_GETPOS, 0, 0));
+    int opcInt = static_cast<int>(SendMessageW(state.hSliderOpacity, TBM_GETPOS, 0, 0));
+    state.editConfig.window.opacity = opcInt / 100.0;
+
+    int themeSel = static_cast<int>(SendMessageW(state.hComboTheme, CB_GETCURSEL, 0, 0));
+    if (themeSel == 1) state.editConfig.window.theme = "cyber";
+    else if (themeSel == 2) state.editConfig.window.theme = "titanium";
+    else state.editConfig.window.theme = "obsidian";
+
+    state.editConfig.window.alwaysOnTop = (SendMessageW(state.hCheckTopmost, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    state.editConfig.window.showSystemStats = (SendMessageW(state.hCheckStats, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
+
+    // 2. Tab Perfiles (guardar perfil seleccionado)
+    if (state.selectedProfile >= 0 && state.selectedProfile < static_cast<int>(state.editConfig.profiles.size())) {
+        auto& p = state.editConfig.profiles[state.selectedProfile];
+        p.name = GetWindowTextString(state.hEditProfName);
+        p.icon = GetWindowTextString(state.hEditProfIcon);
+        std::wstring idW = GetWindowTextString(state.hEditProfId);
+        if (!idW.empty()) {
+            p.id = utils::WideToUtf8(idW);
+        }
+    }
+
+    // 3. Tab Botones (guardar botón seleccionado)
+    SaveCurrentButtonDetail(state);
+}
+
+LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    DialogState* pState = reinterpret_cast<DialogState*>(GetWindowLongPtrW(hWnd, GWLP_USERDATA));
+
+    switch (uMsg) {
+        case WM_CREATE: {
+            CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+            pState = static_cast<DialogState*>(cs->lpCreateParams);
+            pState->hDlg = hWnd;
+            SetWindowLongPtrW(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pState));
+
+            // Fuentes Segoe UI
+            pState->hFontNormal = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+
+            pState->hFontBold = CreateFontW(-13, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+
+            pState->hFontStatus = CreateFontW(-12, 0, 0, 0, FW_NORMAL, TRUE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+
+            // Crear Tab Control
+            pState->hTab = CreateWindowExW(0, WC_TABCONTROL, L"",
+                WS_CHILD | WS_CLIPSIBLINGS | WS_VISIBLE,
+                10, 10, 700, 480, hWnd, reinterpret_cast<HMENU>(IDC_TAB_MAIN), cs->hInstance, nullptr);
+            SetControlFont(pState->hTab, pState->hFontBold);
+
+            TCITEMW tie{};
+            tie.mask = TCIF_TEXT;
+            tie.pszText = const_cast<wchar_t*>(L"1. Apariencia de Ventana");
+            SendMessageW(pState->hTab, TCM_INSERTITEM, 0, reinterpret_cast<LPARAM>(&tie));
+            tie.pszText = const_cast<wchar_t*>(L"2. Perfiles");
+            SendMessageW(pState->hTab, TCM_INSERTITEM, 1, reinterpret_cast<LPARAM>(&tie));
+            tie.pszText = const_cast<wchar_t*>(L"3. Botones y Acciones");
+            SendMessageW(pState->hTab, TCM_INSERTITEM, 2, reinterpret_cast<LPARAM>(&tie));
+
+            // ==========================================
+            // PESTAÑA 1: APARIENCIA
+            // ==========================================
+            auto AddTab0 = [&](HWND h) { pState->controlsTab0.push_back(h); SetControlFont(h, pState->hFontNormal); return h; };
+
+            int yOff = 50;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Columnas:", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderCols = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD | TBS_AUTOTICKS, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_COLS), cs->hInstance, nullptr));
+            pState->hLabelColsVal = AddTab0(CreateWindowExW(0, L"STATIC", L"4", WS_CHILD, 370, yOff, 50, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_COLS_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderCols, TBM_SETRANGE, TRUE, MAKELPARAM(1, 16));
+            SendMessageW(pState->hSliderCols, TBM_SETPOS, TRUE, pState->editConfig.window.columns);
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Filas:", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderRows = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD | TBS_AUTOTICKS, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_ROWS), cs->hInstance, nullptr));
+            pState->hLabelRowsVal = AddTab0(CreateWindowExW(0, L"STATIC", L"3", WS_CHILD, 370, yOff, 50, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_ROWS_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderRows, TBM_SETRANGE, TRUE, MAKELPARAM(1, 12));
+            SendMessageW(pState->hSliderRows, TBM_SETPOS, TRUE, pState->editConfig.window.rows);
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Tamaño Botón (px):", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderBtnSize = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_BTNSIZE), cs->hInstance, nullptr));
+            pState->hLabelBtnSizeVal = AddTab0(CreateWindowExW(0, L"STATIC", L"96 px", WS_CHILD, 370, yOff, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_BTNSIZE_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderBtnSize, TBM_SETRANGE, TRUE, MAKELPARAM(48, 256));
+            SendMessageW(pState->hSliderBtnSize, TBM_SETPOS, TRUE, pState->editConfig.window.buttonSize);
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Espaciado (px):", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderSpacing = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_SPACING), cs->hInstance, nullptr));
+            pState->hLabelSpacingVal = AddTab0(CreateWindowExW(0, L"STATIC", L"8 px", WS_CHILD, 370, yOff, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_SPACING_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderSpacing, TBM_SETRANGE, TRUE, MAKELPARAM(0, 48));
+            SendMessageW(pState->hSliderSpacing, TBM_SETPOS, TRUE, pState->editConfig.window.spacing);
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Opacidad Ventana:", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderOpacity = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_OPACITY), cs->hInstance, nullptr));
+            pState->hLabelOpacityVal = AddTab0(CreateWindowExW(0, L"STATIC", L"95 %", WS_CHILD, 370, yOff, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_OPACITY_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderOpacity, TBM_SETRANGE, TRUE, MAKELPARAM(20, 100));
+            SendMessageW(pState->hSliderOpacity, TBM_SETPOS, TRUE, static_cast<int>(pState->editConfig.window.opacity * 100));
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Tema Visual:", WS_CHILD, 30, yOff + 3, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hComboTheme = AddTab0(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 160, yOff, 200, 120, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_THEME), cs->hInstance, nullptr));
+            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Obsidian Mica (Oscuro Elegante)"));
+            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Cyber Neon (Borde Cian)"));
+            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Titanium Dark (Gris Metálico)"));
+            if (pState->editConfig.window.theme == "cyber") SendMessageW(pState->hComboTheme, CB_SETCURSEL, 1, 0);
+            else if (pState->editConfig.window.theme == "titanium") SendMessageW(pState->hComboTheme, CB_SETCURSEL, 2, 0);
+            else SendMessageW(pState->hComboTheme, CB_SETCURSEL, 0, 0);
+
+            yOff += 35;
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Animación Clic (ms):", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderFeedback = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 160, yOff, 200, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_FEEDBACK), cs->hInstance, nullptr));
+            pState->hLabelFeedbackVal = AddTab0(CreateWindowExW(0, L"STATIC", L"800 ms", WS_CHILD, 370, yOff, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_FEEDBACK_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderFeedback, TBM_SETRANGE, TRUE, MAKELPARAM(100, 3000));
+            SendMessageW(pState->hSliderFeedback, TBM_SETPOS, TRUE, pState->editConfig.executingFeedbackMs);
+
+            yOff += 35;
+            pState->hCheckTopmost = AddTab0(CreateWindowExW(0, L"BUTTON", L"Siempre al Frente (Always on Top)", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 280, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_TOPMOST), cs->hInstance, nullptr));
+            SendMessageW(pState->hCheckTopmost, BM_SETCHECK, pState->editConfig.window.alwaysOnTop ? BST_CHECKED : BST_UNCHECKED, 0);
+
+            yOff += 28;
+            pState->hCheckStats = AddTab0(CreateWindowExW(0, L"BUTTON", L"Mostrar Telemetría CPU / RAM en el panel", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 300, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_STATS), cs->hInstance, nullptr));
+            SendMessageW(pState->hCheckStats, BM_SETCHECK, pState->editConfig.window.showSystemStats ? BST_CHECKED : BST_UNCHECKED, 0);
+
+            UpdateSliderLabels(*pState);
+
+            // ==========================================
+            // PESTAÑA 2: PERFILES
+            // ==========================================
+            auto AddTab1 = [&](HWND h) { pState->controlsTab1.push_back(h); SetControlFont(h, pState->hFontNormal); return h; };
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Lista de Perfiles:", WS_CHILD, 30, 50, 150, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hListProfiles = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
+                WS_CHILD | LBS_NOTIFY | WS_VSCROLL, 30, 75, 200, 330, hWnd, reinterpret_cast<HMENU>(IDC_LIST_PROFILES), cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"+ Nuevo", WS_CHILD, 240, 75, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_ADD), cs->hInstance, nullptr));
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"Duplicar", WS_CHILD, 240, 107, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_DUP), cs->hInstance, nullptr));
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"Eliminar", WS_CHILD, 240, 139, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_DEL), cs->hInstance, nullptr));
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"▲ Subir", WS_CHILD, 240, 180, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_UP), cs->hInstance, nullptr));
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"▼ Bajar", WS_CHILD, 240, 212, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_DOWN), cs->hInstance, nullptr));
+
+            // Panel Detalle Perfil
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"Detalle del Perfil Seleccionado", WS_CHILD | BS_GROUPBOX, 340, 65, 350, 340, hWnd, nullptr, cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Nombre del Perfil:", WS_CHILD, 360, 100, 150, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditProfName = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 360, 122, 310, 24, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PROF_NAME), cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Icono o Emoji (ej: 💻, 🎧, ⚡):", WS_CHILD, 360, 160, 250, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditProfIcon = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 360, 182, 100, 24, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PROF_ICON), cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Identificador interno (ID):", WS_CHILD, 360, 220, 250, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditProfId = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 360, 242, 310, 24, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PROF_ID), cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Tip: Cada perfil agrupa una rejilla completa de botones independientes que puedes alternar con un clic en la pestaña superior.",
+                WS_CHILD, 360, 290, 310, 60, hWnd, nullptr, cs->hInstance, nullptr));
+
+            RefreshProfilesList(*pState);
+
+            // ==========================================
+            // PESTAÑA 3: BOTONES
+            // ==========================================
+            auto AddTab2 = [&](HWND h) { pState->controlsTab2.push_back(h); SetControlFont(h, pState->hFontNormal); return h; };
+
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Botones del Perfil Activo:", WS_CHILD, 25, 45, 200, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hListButtons = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
+                WS_CHILD | LBS_NOTIFY | WS_VSCROLL, 25, 65, 210, 380, hWnd, reinterpret_cast<HMENU>(IDC_LIST_BUTTONS), cs->hInstance, nullptr));
+
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"+ Añadir", WS_CHILD, 245, 65, 75, 25, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BTN_ADD), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Duplicar", WS_CHILD, 245, 95, 75, 25, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BTN_DUP), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Eliminar", WS_CHILD, 245, 125, 75, 25, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BTN_DEL), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"▲ Subir", WS_CHILD, 245, 165, 75, 25, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BTN_UP), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"▼ Bajar", WS_CHILD, 245, 195, 75, 25, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BTN_DOWN), cs->hInstance, nullptr));
+
+            // GroupBox Detalle de Botón
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Propiedades del Botón", WS_CHILD | BS_GROUPBOX, 330, 50, 370, 420, hWnd, nullptr, cs->hInstance, nullptr));
+
+            int by = 75;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Etiqueta (Label):", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnLabel = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 225, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_LABEL), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Sub-etiqueta:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnSubLabel = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 225, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_SUBLABEL), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Icono / Emoji:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnIcon = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 140, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_ICON), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_ICON), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Insignia (Badge):", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnBadge = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_BADGE), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Color Acento:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hComboBtnAccent = AddTab2(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 460, by, 150, 160, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_BTN_ACCENT), cs->hInstance, nullptr));
+            const wchar_t* accentNames[] = { L"(Automático)", L"Azul (Blue)", L"Esmeralda (Emerald)", L"Ámbar (Amber)", L"Rosa (Rose)", L"Cian (Cyan)", L"Púrpura (Purple)", L"Naranja (Orange)" };
+            for (const auto* a : accentNames) SendMessageW(pState->hComboBtnAccent, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(a));
+
+            by += 32;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Tipo de Acción:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hComboBtnActionType = AddTab2(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 460, by, 225, 120, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_BTN_ACTIONTYPE), cs->hInstance, nullptr));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Ejecutar Programa (exec)"));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Script por Lotes (batch)"));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abrir URL / Carpeta (open)"));
+
+            by += 30;
+            pState->hLabelBtnPath = AddTab2(CreateWindowExW(0, L"STATIC", L"Ruta ejecutable:", WS_CHILD, 345, by, 330, 16, hWnd, nullptr, cs->hInstance, nullptr));
+            by += 18;
+            pState->hEditBtnPath = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 345, by, 255, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_PATH), cs->hInstance, nullptr));
+            pState->hBtnBrowsePath = AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_PATH), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Argumentos:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnArgs = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 225, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_ARGS), cs->hInstance, nullptr));
+
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Carpeta Trabajo:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnWorkDir = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 140, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_WORKDIR), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_WORKDIR), cs->hInstance, nullptr));
+
+            by += 28;
+            pState->hCheckBtnHidden = AddTab2(CreateWindowExW(0, L"BUTTON", L"Ocultar ventana de consola al ejecutar", WS_CHILD | BS_AUTOCHECKBOX, 345, by, 300, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_HIDDEN), cs->hInstance, nullptr));
+
+            RefreshButtonsList(*pState);
+
+            // ==========================================
+            // BARRA INFERIOR
+            // ==========================================
+            pState->hLabelStatus = CreateWindowExW(0, L"STATIC", L"✓ Listo para editar", WS_CHILD | WS_VISIBLE, 20, 510, 380, 25, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_STATUS), cs->hInstance, nullptr);
+            SetControlFont(pState->hLabelStatus, pState->hFontStatus);
+
+            HWND hBtnSave = CreateWindowExW(0, L"BUTTON", L"Guardar Cambios", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 480, 505, 120, 30, hWnd, reinterpret_cast<HMENU>(IDC_BTN_SAVE), cs->hInstance, nullptr);
+            SetControlFont(hBtnSave, pState->hFontBold);
+
+            HWND hBtnCancel = CreateWindowExW(0, L"BUTTON", L"Cancelar", WS_CHILD | WS_VISIBLE, 610, 505, 90, 30, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CANCEL), cs->hInstance, nullptr);
+            SetControlFont(hBtnCancel, pState->hFontNormal);
+
+            // Mostrar la pestaña inicial (0: Apariencia)
+            SwitchTab(*pState, 0);
+            return 0;
+        }
+
+        case WM_NOTIFY: {
+            NMHDR* pnm = reinterpret_cast<NMHDR*>(lParam);
+            if (pnm->idFrom == IDC_TAB_MAIN && pnm->code == TCN_SELCHANGE) {
+                // Guardar datos de la pestaña anterior antes de cambiar
+                if (pState->currentTab == 1) {
+                    if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                        auto& p = pState->editConfig.profiles[pState->selectedProfile];
+                        p.name = GetWindowTextString(pState->hEditProfName);
+                        p.icon = GetWindowTextString(pState->hEditProfIcon);
+                        std::wstring idW = GetWindowTextString(pState->hEditProfId);
+                        if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+                    }
+                } else if (pState->currentTab == 2) {
+                    SaveCurrentButtonDetail(*pState);
+                }
+
+                int newTab = static_cast<int>(SendMessageW(pState->hTab, TCM_GETCURSEL, 0, 0));
+                SwitchTab(*pState, newTab);
+
+                if (newTab == 1) {
+                    RefreshProfilesList(*pState);
+                } else if (newTab == 2) {
+                    RefreshButtonsList(*pState);
+                }
+            }
+            return 0;
+        }
+
+        case WM_HSCROLL: {
+            UpdateSliderLabels(*pState);
+            return 0;
+        }
+
+        case WM_COMMAND: {
+            WORD cId = LOWORD(wParam);
+            WORD code = HIWORD(wParam);
+
+            // =========================
+            // TAB 1: PERFILES COMANDOS
+            // =========================
+            if (cId == IDC_LIST_PROFILES && code == LBN_SELCHANGE) {
+                // Guardar anterior
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    auto& p = pState->editConfig.profiles[pState->selectedProfile];
+                    p.name = GetWindowTextString(pState->hEditProfName);
+                    p.icon = GetWindowTextString(pState->hEditProfIcon);
+                    std::wstring idW = GetWindowTextString(pState->hEditProfId);
+                    if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+                }
+
+                int sel = static_cast<int>(SendMessageW(pState->hListProfiles, LB_GETCURSEL, 0, 0));
+                pState->selectedProfile = sel;
+                if (sel >= 0 && sel < static_cast<int>(pState->editConfig.profiles.size())) {
+                    const auto& p = pState->editConfig.profiles[sel];
+                    SetWindowTextW(pState->hEditProfName, p.name.c_str());
+                    SetWindowTextW(pState->hEditProfIcon, p.icon.c_str());
+                    SetWindowTextW(pState->hEditProfId, utils::Utf8ToWide(p.id).c_str());
+                }
+            } else if (cId == IDC_EDIT_PROF_NAME && code == EN_CHANGE) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    pState->editConfig.profiles[pState->selectedProfile].name = GetWindowTextString(pState->hEditProfName);
+                }
+            } else if (cId == IDC_BTN_PROF_ADD) {
+                Profile newProf;
+                newProf.id = "perfil_" + std::to_string(pState->editConfig.profiles.size() + 1);
+                newProf.name = L"Nuevo Perfil";
+                newProf.icon = L"📁";
+                pState->editConfig.profiles.push_back(std::move(newProf));
+                pState->selectedProfile = static_cast<int>(pState->editConfig.profiles.size()) - 1;
+                RefreshProfilesList(*pState);
+            } else if (cId == IDC_BTN_PROF_DUP) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    Profile dup = pState->editConfig.profiles[pState->selectedProfile];
+                    dup.id = dup.id + "_copia";
+                    dup.name = dup.name + L" (Copia)";
+                    pState->editConfig.profiles.insert(pState->editConfig.profiles.begin() + pState->selectedProfile + 1, std::move(dup));
+                    pState->selectedProfile++;
+                    RefreshProfilesList(*pState);
+                }
+            } else if (cId == IDC_BTN_PROF_DEL) {
+                if (pState->editConfig.profiles.size() > 1 && pState->selectedProfile >= 0) {
+                    pState->editConfig.profiles.erase(pState->editConfig.profiles.begin() + pState->selectedProfile);
+                    if (pState->selectedProfile >= static_cast<int>(pState->editConfig.profiles.size())) {
+                        pState->selectedProfile = static_cast<int>(pState->editConfig.profiles.size()) - 1;
+                    }
+                    RefreshProfilesList(*pState);
+                } else {
+                    MessageBoxW(hWnd, L"Debe existir al menos un perfil en la aplicación.", L"Aviso", MB_ICONWARNING | MB_OK);
+                }
+            } else if (cId == IDC_BTN_PROF_UP) {
+                if (pState->selectedProfile > 0) {
+                    std::swap(pState->editConfig.profiles[pState->selectedProfile], pState->editConfig.profiles[pState->selectedProfile - 1]);
+                    pState->selectedProfile--;
+                    RefreshProfilesList(*pState);
+                }
+            } else if (cId == IDC_BTN_PROF_DOWN) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size()) - 1) {
+                    std::swap(pState->editConfig.profiles[pState->selectedProfile], pState->editConfig.profiles[pState->selectedProfile + 1]);
+                    pState->selectedProfile++;
+                    RefreshProfilesList(*pState);
+                }
+            }
+
+            // =========================
+            // TAB 2: BOTONES COMANDOS
+            // =========================
+            else if (cId == IDC_LIST_BUTTONS && code == LBN_SELCHANGE) {
+                SaveCurrentButtonDetail(*pState);
+                pState->selectedButton = static_cast<int>(SendMessageW(pState->hListButtons, LB_GETCURSEL, 0, 0));
+                RefreshButtonsList(*pState);
+            } else if (cId == IDC_COMBO_BTN_ACTIONTYPE && code == CBN_SELCHANGE) {
+                int sel = static_cast<int>(SendMessageW(pState->hComboBtnActionType, CB_GETCURSEL, 0, 0));
+                if (sel == 2) {
+                    SetWindowTextW(pState->hLabelBtnPath, L"Destino (URL/Carpeta):");
+                } else {
+                    SetWindowTextW(pState->hLabelBtnPath, L"Ruta ejecutable / script:");
+                }
+            } else if (cId == IDC_BTN_BTN_ADD) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    SaveCurrentButtonDetail(*pState);
+                    ButtonItem btn;
+                    btn.id = "btn_" + std::to_string(GetTickCount64() % 100000);
+                    btn.label = L"Nuevo Botón";
+                    btn.action.type = ActionType::Exec;
+                    btn.action.path = L"notepad.exe";
+                    btn.action.hidden = false;
+                    auto& prof = pState->editConfig.profiles[pState->selectedProfile];
+                    prof.buttons.push_back(std::move(btn));
+                    pState->selectedButton = static_cast<int>(prof.buttons.size()) - 1;
+                    RefreshButtonsList(*pState);
+                }
+            } else if (cId == IDC_BTN_BTN_DUP) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    SaveCurrentButtonDetail(*pState);
+                    auto& prof = pState->editConfig.profiles[pState->selectedProfile];
+                    if (pState->selectedButton >= 0 && pState->selectedButton < static_cast<int>(prof.buttons.size())) {
+                        ButtonItem dup = prof.buttons[pState->selectedButton];
+                        dup.id = dup.id + "_copy";
+                        dup.label = dup.label + L" (Copia)";
+                        prof.buttons.insert(prof.buttons.begin() + pState->selectedButton + 1, std::move(dup));
+                        pState->selectedButton++;
+                        RefreshButtonsList(*pState);
+                    }
+                }
+            } else if (cId == IDC_BTN_BTN_DEL) {
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    auto& prof = pState->editConfig.profiles[pState->selectedProfile];
+                    if (pState->selectedButton >= 0 && pState->selectedButton < static_cast<int>(prof.buttons.size())) {
+                        prof.buttons.erase(prof.buttons.begin() + pState->selectedButton);
+                        if (pState->selectedButton >= static_cast<int>(prof.buttons.size())) {
+                            pState->selectedButton = static_cast<int>(prof.buttons.size()) - 1;
+                        }
+                        RefreshButtonsList(*pState);
+                    }
+                }
+            } else if (cId == IDC_BTN_BTN_UP) {
+                if (pState->selectedProfile >= 0 && pState->selectedButton > 0) {
+                    SaveCurrentButtonDetail(*pState);
+                    auto& prof = pState->editConfig.profiles[pState->selectedProfile];
+                    std::swap(prof.buttons[pState->selectedButton], prof.buttons[pState->selectedButton - 1]);
+                    pState->selectedButton--;
+                    RefreshButtonsList(*pState);
+                }
+            } else if (cId == IDC_BTN_BTN_DOWN) {
+                if (pState->selectedProfile >= 0) {
+                    auto& prof = pState->editConfig.profiles[pState->selectedProfile];
+                    if (pState->selectedButton >= 0 && pState->selectedButton < static_cast<int>(prof.buttons.size()) - 1) {
+                        SaveCurrentButtonDetail(*pState);
+                        std::swap(prof.buttons[pState->selectedButton], prof.buttons[pState->selectedButton + 1]);
+                        pState->selectedButton++;
+                        RefreshButtonsList(*pState);
+                    }
+                }
+            } else if (cId == IDC_BTN_BROWSE_ICON) {
+                std::wstring file = BrowseForFile(hWnd, L"Archivos de Icono (*.png;*.ico;*.exe)\0*.png;*.ico;*.exe\0Todos los archivos (*.*)\0*.*\0", L"Seleccionar Icono o Ejecutable");
+                if (!file.empty()) {
+                    SetWindowTextW(pState->hEditBtnIcon, file.c_str());
+                }
+            } else if (cId == IDC_BTN_BROWSE_PATH) {
+                int sel = static_cast<int>(SendMessageW(pState->hComboBtnActionType, CB_GETCURSEL, 0, 0));
+                if (sel == 2) {
+                    // Open (carpeta o archivo)
+                    std::wstring folder = BrowseForFolder(hWnd, L"Seleccionar Carpeta para Abrir");
+                    if (!folder.empty()) {
+                        SetWindowTextW(pState->hEditBtnPath, folder.c_str());
+                    }
+                } else {
+                    // Exec o batch
+                    std::wstring file = BrowseForFile(hWnd, L"Ejecutables o Scripts (*.exe;*.bat;*.cmd)\0*.exe;*.bat;*.cmd\0Todos los archivos (*.*)\0*.*\0", L"Seleccionar Programa o Script");
+                    if (!file.empty()) {
+                        SetWindowTextW(pState->hEditBtnPath, file.c_str());
+                    }
+                }
+            } else if (cId == IDC_BTN_BROWSE_WORKDIR) {
+                std::wstring folder = BrowseForFolder(hWnd, L"Seleccionar Carpeta de Trabajo");
+                if (!folder.empty()) {
+                    SetWindowTextW(pState->hEditBtnWorkDir, folder.c_str());
+                }
+            }
+
+            // =========================
+            // BOTONES DE ACCIÓN GENERAL
+            // =========================
+            else if (cId == IDC_BTN_CANCEL) {
+                DestroyWindow(hWnd);
+            } else if (cId == IDC_BTN_SAVE) {
+                ReadAllData(*pState);
+                if (ConfigWriter::WriteToFile(pState->configFilePath, pState->editConfig)) {
+                    pState->saved = true;
+                    DestroyWindow(hWnd);
+                } else {
+                    MessageBoxW(hWnd, L"Error al escribir en el archivo config.json.", L"Error de Guardado", MB_ICONERROR | MB_OK);
+                }
+            }
+            return 0;
+        }
+
+        case WM_CLOSE:
+            DestroyWindow(hWnd);
+            return 0;
+
+        case WM_DESTROY: {
+            if (pState->hFontNormal) DeleteObject(pState->hFontNormal);
+            if (pState->hFontBold) DeleteObject(pState->hFontBold);
+            if (pState->hFontStatus) DeleteObject(pState->hFontStatus);
+            PostQuitMessage(0);
+            return 0;
+        }
+    }
+
+    return DefWindowProcW(hWnd, uMsg, wParam, lParam);
+}
+
+} // namespace
+
+bool ConfigDialog::Show(HWND parentHwnd, const std::wstring& configFilePath,
+                        const std::wstring& baseDir, AppConfig& outConfig) {
+    INITCOMMONCONTROLSEX icex{};
+    icex.dwSize = sizeof(icex);
+    icex.dwICC = ICC_TAB_CLASSES | ICC_BAR_CLASSES;
+    InitCommonControlsEx(&icex);
+
+    DialogState state;
+    state.hParent = parentHwnd;
+    state.configFilePath = configFilePath;
+    state.baseDir = baseDir;
+    state.editConfig = outConfig; // Clonar configuración
+    state.selectedProfile = outConfig.activeProfileIndex;
+
+    const wchar_t* className = L"StreamDeckConfigEditorClass";
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = DialogWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.lpszClassName = className;
+    RegisterClassExW(&wc);
+
+    // Calcular posición centrada respecto al padre o a la pantalla
+    int winW = 736;
+    int winH = 590;
+    int posX = 100, posY = 100;
+    RECT rcParent{};
+    if (parentHwnd && GetWindowRect(parentHwnd, &rcParent)) {
+        posX = rcParent.left + (rcParent.right - rcParent.left - winW) / 2;
+        posY = rcParent.top + (rcParent.bottom - rcParent.top - winH) / 2;
+    } else {
+        posX = (GetSystemMetrics(SM_CXSCREEN) - winW) / 2;
+        posY = (GetSystemMetrics(SM_CYSCREEN) - winH) / 2;
+    }
+
+    // Deshabilitar la ventana padre (comportamiento modal)
+    if (parentHwnd) {
+        EnableWindow(parentHwnd, FALSE);
+    }
+
+    HWND hWnd = CreateWindowExW(
+        WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT,
+        className,
+        L"Configuración de Stream Deck Virtual — Editor Visual",
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+        posX, posY, winW, winH,
+        parentHwnd,
+        nullptr,
+        GetModuleHandleW(nullptr),
+        &state
+    );
+
+    if (!hWnd) {
+        if (parentHwnd) EnableWindow(parentHwnd, TRUE);
+        return false;
+    }
+
+    // Modal message loop
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(hWnd, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+
+    // Rehabilitar ventana padre
+    if (parentHwnd) {
+        EnableWindow(parentHwnd, TRUE);
+        SetForegroundWindow(parentHwnd);
+    }
+
+    UnregisterClassW(className, GetModuleHandleW(nullptr));
+
+    if (state.saved) {
+        outConfig = std::move(state.editConfig);
+        return true;
+    }
+
+    return false;
+}
+
+} // namespace sd

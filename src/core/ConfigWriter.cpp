@@ -1,0 +1,142 @@
+#include "core/ConfigWriter.h"
+#include "core/Logger.h"
+#include "utils/StringUtils.h"
+#include <nlohmann/json.hpp>
+#include <fstream>
+
+using json = nlohmann::json;
+
+namespace sd {
+
+namespace {
+
+json SerializeButtonItem(const ButtonItem& item) {
+    json jb = json::object();
+    jb["id"] = item.id;
+    jb["label"] = utils::WideToUtf8(item.label);
+
+    if (!item.subLabel.empty()) {
+        jb["subLabel"] = utils::WideToUtf8(item.subLabel);
+    }
+    if (!item.iconPath.empty()) {
+        jb["icon"] = utils::WideToUtf8(item.iconPath);
+    }
+    if (!item.badge.empty()) {
+        jb["badge"] = utils::WideToUtf8(item.badge);
+    }
+    if (!item.accentColor.empty()) {
+        jb["accent"] = utils::WideToUtf8(item.accentColor);
+    }
+
+    json ja = json::object();
+    switch (item.action.type) {
+        case ActionType::Exec:
+            ja["type"] = "exec";
+            ja["path"] = utils::WideToUtf8(item.action.path);
+            break;
+        case ActionType::Batch:
+            ja["type"] = "batch";
+            ja["path"] = utils::WideToUtf8(item.action.path);
+            break;
+        case ActionType::Open:
+            ja["type"] = "open";
+            ja["target"] = utils::WideToUtf8(item.action.target);
+            break;
+        default:
+            ja["type"] = "invalid";
+            break;
+    }
+
+    if (!item.action.args.empty()) {
+        ja["args"] = utils::WideToUtf8(item.action.args);
+    }
+    if (!item.action.workDir.empty()) {
+        ja["workDir"] = utils::WideToUtf8(item.action.workDir);
+    }
+    if (!item.action.hidden) {
+        ja["hidden"] = false;
+    }
+
+    jb["action"] = ja;
+    return jb;
+}
+
+json BuildJsonConfig(const AppConfig& config) {
+    json j = json::object();
+
+    // Window settings
+    json jw = json::object();
+    jw["alwaysOnTop"] = config.window.alwaysOnTop;
+    jw["columns"] = config.window.columns;
+    jw["rows"] = config.window.rows;
+    jw["buttonSize"] = config.window.buttonSize;
+    jw["spacing"] = config.window.spacing;
+    jw["opacity"] = config.window.opacity;
+    jw["theme"] = config.window.theme;
+    jw["showSystemStats"] = config.window.showSystemStats;
+    j["window"] = jw;
+
+    j["executingFeedbackMs"] = config.executingFeedbackMs;
+
+    // Profiles vs buttons format
+    // Si solo hay 1 perfil y su id es "default", podemos usar v1 o v2.
+    // Sin embargo, mantener formato moderno profiles si hay más de 1 o tiene nombre personalizado.
+    bool useV1 = (config.profiles.size() == 1 && config.profiles[0].id == "default" && config.profiles[0].name == L"General");
+
+    if (useV1) {
+        json jButtons = json::array();
+        for (const auto& btn : config.profiles[0].buttons) {
+            jButtons.push_back(SerializeButtonItem(btn));
+        }
+        j["buttons"] = jButtons;
+    } else {
+        json jProfiles = json::array();
+        for (const auto& prof : config.profiles) {
+            json jp = json::object();
+            jp["id"] = prof.id;
+            jp["name"] = utils::WideToUtf8(prof.name);
+            jp["icon"] = utils::WideToUtf8(prof.icon);
+
+            json jButtons = json::array();
+            for (const auto& btn : prof.buttons) {
+                jButtons.push_back(SerializeButtonItem(btn));
+            }
+            jp["buttons"] = jButtons;
+            jProfiles.push_back(jp);
+        }
+        j["profiles"] = jProfiles;
+    }
+
+    return j;
+}
+
+} // namespace
+
+bool ConfigWriter::WriteToFile(const std::wstring& filePath, const AppConfig& config) {
+    try {
+        json j = BuildJsonConfig(config);
+        std::ofstream file(filePath.c_str());
+        if (!file.is_open()) {
+            Logger::Instance().Error("No se pudo abrir para escritura el archivo: " + utils::WideToUtf8(filePath));
+            return false;
+        }
+        file << j.dump(4);
+        file.close();
+        Logger::Instance().Info("Configuracion guardada exitosamente en: " + utils::WideToUtf8(filePath));
+        return true;
+    } catch (const std::exception& e) {
+        Logger::Instance().Error("Excepcion al escribir configuracion: " + std::string(e.what()));
+        return false;
+    }
+}
+
+std::string ConfigWriter::ToJsonString(const AppConfig& config) {
+    try {
+        json j = BuildJsonConfig(config);
+        return j.dump(4);
+    } catch (...) {
+        return "{}";
+    }
+}
+
+} // namespace sd
