@@ -101,6 +101,34 @@ MainWindow::~MainWindow() {
     m_iconCache.Shutdown();
 }
 
+// M-13: Devuelve una posición válida para una ventana de tamaño `size` que se quiere colocar en `pos`.
+// Si no cae en ningún monitor, se centra en el principal; si sobresale del área de trabajo, se mete dentro.
+static POINT FitToWorkArea(POINT pos, SIZE size) {
+    RECT wanted{ pos.x, pos.y, pos.x + size.cx, pos.y + size.cy };
+    HMONITOR mon = MonitorFromRect(&wanted, MONITOR_DEFAULTTONULL);
+    bool offScreen = (mon == nullptr);
+    if (offScreen) {
+        mon = MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+    }
+
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(mon, &mi)) return pos;
+    const RECT& work = mi.rcWork;
+
+    if (offScreen) {
+        return POINT{ work.left + ((work.right - work.left) - size.cx) / 2,
+                      work.top + ((work.bottom - work.top) - size.cy) / 2 };
+    }
+
+    POINT fitted = pos;
+    if (fitted.x + size.cx > work.right) fitted.x = work.right - size.cx;
+    if (fitted.y + size.cy > work.bottom) fitted.y = work.bottom - size.cy;
+    if (fitted.x < work.left) fitted.x = work.left;
+    if (fitted.y < work.top) fitted.y = work.top;
+    return fitted;
+}
+
 bool MainWindow::Initialize(bool startHidden) {
     m_iconCache.Init();
 
@@ -154,6 +182,14 @@ bool MainWindow::Initialize(bool startHidden) {
         int screenH = GetSystemMetrics(SM_CYSCREEN);
         posX = (screenW - winSize.cx) / 2;
         posY = (screenH - winSize.cy) / 2;
+    } else {
+        // M-13: la posición guardada puede pertenecer a un monitor que ya no existe
+        POINT fitted = FitToWorkArea(POINT{ posX, posY }, winSize);
+        if (fitted.x != posX || fitted.y != posY) {
+            Logger::Instance().Info("Posicion guardada fuera de pantalla; panel recolocado.");
+        }
+        posX = fitted.x;
+        posY = fitted.y;
     }
 
     DWORD exStyle = WS_EX_TOOLWINDOW | WS_EX_LAYERED;
@@ -549,6 +585,11 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
         case WM_EXITSIZEMOVE:
             SaveWindowState();
+            return 0;
+
+        case WM_DISPLAYCHANGE:
+            // M-13: cambió la resolución o se desconectó un monitor
+            EnsureWindowOnScreen();
             return 0;
 
         case WM_DESTROY:
@@ -1166,6 +1207,20 @@ void MainWindow::ApplyWindowLayout() {
     SetWindowPos(m_hwnd, insertAfter, 0, 0, winSize.cx, winSize.cy, SWP_NOMOVE | SWP_NOACTIVATE);
 
     UpdateBackdropEffect();
+    EnsureWindowOnScreen(); // M-13: un panel más grande puede salirse de la pantalla
+}
+
+void MainWindow::EnsureWindowOnScreen() {
+    if (!m_hwnd) return;
+    RECT rc{};
+    if (!GetWindowRect(m_hwnd, &rc)) return;
+    SIZE size{ rc.right - rc.left, rc.bottom - rc.top };
+    POINT fitted = FitToWorkArea(POINT{ rc.left, rc.top }, size);
+    if (fitted.x != rc.left || fitted.y != rc.top) {
+        SetWindowPos(m_hwnd, nullptr, fitted.x, fitted.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SaveWindowState();
+        Logger::Instance().Info("Panel recolocado dentro del area visible.");
+    }
 }
 
 void MainWindow::SaveWindowState() {

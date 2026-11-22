@@ -44,6 +44,7 @@ private:
     void ToggleAlwaysOnTop();
     void SelectProfile(int profileIndex);
     void ApplyWindowLayout();
+    void EnsureWindowOnScreen(); // M-13: recoloca el panel si quedó fuera de los monitores
     void SaveWindowState();
     void UpdateBackdropEffect();
     void RegisterHotkeys();   // M-03

@@ -122,7 +122,7 @@ src/
 | M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | ✅ COMPLETADA | — |
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | ✅ COMPLETADA | — |
 | M-12 | Rotación de streamdeck.log | 🟡 Media | ✅ COMPLETADA | — |
-| M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | 🔲 PENDIENTE | — |
+| M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | ✅ COMPLETADA | — |
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | 🔲 PENDIENTE | — |
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | 🔲 PENDIENTE | M-03 |
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | 🔲 PENDIENTE | M-15 |
@@ -1011,7 +1011,18 @@ Si se desconecta un monitor, el panel se restaura en coordenadas que ya no exist
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/MainWindow.h` (`EnsureWindowOnScreen()`)  
+> - `src/ui/MainWindow.cpp` (`FitToWorkArea()`; uso en `Initialize()`, en `ApplyWindowLayout()` y en `WM_DISPLAYCHANGE`)  
+>
+> **Notas:**  
+> - `SettingsManager` ya descartaba posiciones fuera del escritorio virtual completo; esta mejora cubre los casos restantes: panel parcialmente fuera del área de trabajo, huecos entre monitores de distinto tamaño y cambios de resolución en caliente.
+> - Sin monitor bajo el rectángulo (`MonitorFromRect(..., MONITOR_DEFAULTTONULL)`) → centrado en el monitor principal; con monitor → se ajusta al `rcWork` (respeta la barra de tareas).
+> - Tras recolocar se guarda la nueva posición en `settings.json`.
+> - Verificado en una copia aislada: (-5000,-5000) y (1800,300) → centrado; (1200,600) en pantalla 1366×738 → (906,456), justo dentro del área de trabajo.
 
 ---
 
