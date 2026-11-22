@@ -32,6 +32,7 @@ set(SOURCES
     src/exec/ProcessLauncher.cpp
     src/exec/KeySender.cpp
     src/exec/ActionRunner.cpp
+    src/exec/AudioController.cpp
     src/ui/IconCache.cpp
     src/ui/GridEngine.cpp
     src/ui/MainWindow.cpp

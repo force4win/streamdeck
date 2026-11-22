@@ -15,6 +15,7 @@ enum class ActionType {
     Toggle, // M-05: conmutador con onAction / offAction
     Keys,   // M-15: enviar pulsaciones de teclado / texto
     Multi,  // M-16: secuencia de acciones (macro)
+    Audio,  // M-21: volumen / silencio del sistema y micrófono
     Invalid
 };
 
@@ -35,6 +36,9 @@ struct ButtonAction {
     bool hidden = true;
     std::wstring keys;  // M-15: "Ctrl+Shift+M, Alt+Tab"
     std::wstring text;  // M-15: texto literal a escribir
+    std::wstring audioCommand; // M-21: mute | micMute | volumeUp | volumeDown | volumeSet
+    int audioStep = 5;         // M-21: % para volumeUp / volumeDown (1 - 50)
+    int audioLevel = 50;       // M-21: % para volumeSet (0 - 100)
 };
 
 // M-16: paso de una multi-acción (exec / batch / open / keys)

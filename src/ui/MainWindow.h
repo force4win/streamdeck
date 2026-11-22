@@ -134,6 +134,13 @@ private:
 
     std::wstring m_statusMessage;
     int m_cpuPercent = 0;
+    // M-21: estado de audio (solo se consulta si el perfil activo tiene botones de audio)
+    bool m_audioKnown = false;
+    int m_audioVolume = 0;
+    bool m_audioMuted = false;
+    bool m_micKnown = false;
+    bool m_micMuted = false;
+    void RefreshAudioState();
     int m_ramUsedMB = 0;
 
     static constexpr UINT_PTR kFeedbackTimerId = 1001;

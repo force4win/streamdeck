@@ -2,6 +2,7 @@
 #include "core/Logger.h"
 #include "utils/StringUtils.h"
 #include "exec/KeySender.h"
+#include "exec/AudioController.h"
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <algorithm>
@@ -19,6 +20,7 @@ ActionType ParseActionType(const std::string& typeStr) {
     if (typeStr == "toggle") return ActionType::Toggle;
     if (typeStr == "keys") return ActionType::Keys;
     if (typeStr == "multi") return ActionType::Multi;
+    if (typeStr == "audio") return ActionType::Audio;
     return ActionType::Invalid;
 }
 
@@ -36,6 +38,9 @@ ButtonAction ParseSimpleAction(const json& ja) {
     action.workDir = utils::Utf8ToWide(ja.value("workDir", ""));
     action.keys = utils::Utf8ToWide(ja.value("keys", ""));   // M-15
     action.text = utils::Utf8ToWide(ja.value("text", ""));   // M-15
+    action.audioCommand = utils::Utf8ToWide(ja.value("command", ""));      // M-21
+    action.audioStep = std::clamp(ja.value("step", 5), 1, 50);
+    action.audioLevel = std::clamp(ja.value("level", 50), 0, 100);
     // M-11: por defecto los programas se muestran y los scripts se ejecutan en silencio
     action.hidden = ja.value("hidden", action.type == ActionType::Batch);
     return action;
@@ -44,8 +49,17 @@ ButtonAction ParseSimpleAction(const json& ja) {
 // Valida una acción simple. Devuelve false y rellena outError si no es válida.
 bool ValidateSimpleAction(const std::wstring& baseDir, const ButtonAction& action, std::wstring& outError) {
     if (action.type == ActionType::Invalid || action.type == ActionType::Toggle || action.type == ActionType::Multi) {
-        outError = L"Tipo de accion no valido (use exec, batch, open o keys)";
+        outError = L"Tipo de accion no valido (use exec, batch, open, keys o audio)";
         return false;
+    }
+    if (action.type == ActionType::Audio) {
+        // M-21
+        if (!AudioController::IsValidCommand(action.audioCommand)) {
+            outError = L"Comando de audio no valido: '" + action.audioCommand +
+                       L"' (use mute, micMute, volumeUp, volumeDown o volumeSet)";
+            return false;
+        }
+        return true;
     }
     if (action.type == ActionType::Keys) {
         // M-15: al menos una secuencia de teclas válida o un texto

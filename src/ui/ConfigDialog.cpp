@@ -5,6 +5,7 @@
 #include "core/HotkeyManager.h"
 #include "core/ProfileIO.h"
 #include "exec/KeySender.h"
+#include "exec/AudioController.h"
 #include "utils/StringUtils.h"
 
 #include <windows.h>
@@ -95,6 +96,7 @@ enum ControlIds : int {
     IDC_BTN_BROWSE_OFFPATH,
     IDC_CHECK_BTN_DEFAULTON,
     IDC_CHECK_BTN_CONFIRM,  // M-23
+    IDC_COMBO_BTN_AUDIO,    // M-21
 
     // Bottom Bar
     IDC_BTN_PREVIEW = 400,
@@ -179,6 +181,8 @@ struct DialogState {
     HWND hBtnBrowseOffPath = nullptr;
     HWND hCheckBtnDefaultOn = nullptr;
     HWND hCheckBtnConfirm = nullptr; // M-23
+    HWND hComboBtnAudio = nullptr;   // M-21
+    HWND hLabelBtnArgs = nullptr;    // M-21: "Argumentos:" / "Paso o nivel (%):"
 
     // Status label
     HWND hLabelStatus = nullptr;
@@ -415,14 +419,24 @@ LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
 constexpr int kActionTypeToggleIndex = 3;
 constexpr int kActionTypeKeysIndex = 4;   // M-15
 constexpr int kActionTypeMultiIndex = 5;  // M-16
+constexpr int kActionTypeAudioIndex = 6;  // M-21
+const wchar_t* const kAudioCommands[] = { L"mute", L"micMute", L"volumeUp", L"volumeDown", L"volumeSet" };
 
 void UpdateActionTypeFields(DialogState& state, int typeIndex) {
     bool isToggle = (typeIndex == kActionTypeToggleIndex);
     bool isKeys = (typeIndex == kActionTypeKeysIndex);
     bool isMulti = (typeIndex == kActionTypeMultiIndex);
+    bool isAudio = (typeIndex == kActionTypeAudioIndex);
+    // M-21: el comando de audio se elige en un desplegable que ocupa el lugar de la ruta
+    const bool onButtonsTab = (state.currentTab == 2);
+    ShowWindow(state.hComboBtnAudio, (onButtonsTab && isAudio) ? SW_SHOW : SW_HIDE);
+    ShowWindow(state.hEditBtnPath, (onButtonsTab && !isAudio) ? SW_SHOW : SW_HIDE);
+    SetWindowTextW(state.hLabelBtnArgs, isAudio ? L"Paso o nivel (%):" : L"Argumentos:");
     // M-16: los pasos de una macro se editan en config.json; aquí solo se muestra un resumen
     SendMessageW(state.hEditBtnPath, EM_SETREADONLY, isMulti ? TRUE : FALSE, 0);
-    if (isMulti) {
+    if (isAudio) {
+        SetWindowTextW(state.hLabelBtnPath, L"Comando de audio:");
+    } else if (isMulti) {
         SetWindowTextW(state.hLabelBtnPath, L"Pasos de la macro (se editan en config.json):");
     } else if (typeIndex == 2) {
         SetWindowTextW(state.hLabelBtnPath, L"Destino (URL/Carpeta):");
@@ -438,9 +452,9 @@ void UpdateActionTypeFields(DialogState& state, int typeIndex) {
     EnableWindow(state.hBtnBrowseOffPath, isToggle);
     EnableWindow(state.hCheckBtnDefaultOn, isToggle);
     // M-15: las acciones de teclado no usan ruta, argumentos, carpeta ni ventana
-    const bool noProcessFields = isKeys || isMulti;
+    const bool noProcessFields = isKeys || isMulti || isAudio;
     EnableWindow(state.hBtnBrowsePath, !noProcessFields);
-    EnableWindow(state.hEditBtnArgs, !noProcessFields);
+    EnableWindow(state.hEditBtnArgs, !(isKeys || isMulti)); // audio: paso o nivel
     EnableWindow(state.hEditBtnWorkDir, !noProcessFields);
     if (state.hBtnBrowseWorkDir) EnableWindow(state.hBtnBrowseWorkDir, !noProcessFields);
     EnableWindow(state.hCheckBtnHidden, !noProcessFields);
@@ -492,9 +506,11 @@ std::wstring MultiSummary(const ButtonItem& btn) {
     for (size_t i = 0; i < btn.steps.size(); ++i) {
         const ButtonAction& a = btn.steps[i].action;
         const wchar_t* t = a.type == ActionType::Exec ? L"exec" : a.type == ActionType::Batch ? L"batch"
-                         : a.type == ActionType::Open ? L"open" : a.type == ActionType::Keys ? L"keys" : L"?";
+                         : a.type == ActionType::Open ? L"open" : a.type == ActionType::Keys ? L"keys"
+                         : a.type == ActionType::Audio ? L"audio" : L"?";
         std::wstring target = a.type == ActionType::Open ? a.target
-                            : a.type == ActionType::Keys ? (a.keys.empty() ? a.text : a.keys) : a.path;
+                            : a.type == ActionType::Keys ? (a.keys.empty() ? a.text : a.keys)
+                            : a.type == ActionType::Audio ? a.audioCommand : a.path;
         size_t slash = target.find_last_of(L"\\/");
         if (a.type != ActionType::Open && a.type != ActionType::Keys && slash != std::wstring::npos) target = target.substr(slash + 1);
         if (i > 0) out += L" → ";
@@ -506,6 +522,7 @@ std::wstring MultiSummary(const ButtonItem& btn) {
 
 std::wstring SimpleActionText(const ButtonAction& a) {
     if (a.type == ActionType::Keys) return a.keys.empty() ? a.text : a.keys; // M-15
+    if (a.type == ActionType::Audio) return a.audioCommand;                  // M-21
     return a.type == ActionType::Open ? a.target : a.path;
 }
 
@@ -545,6 +562,14 @@ void SaveCurrentButtonDetail(DialogState& state) {
         btn.action.path.clear();
     } else if (selType == kActionTypeKeysIndex) { // M-15
         btn.action = MakeKeysAction(pathOrTarget);
+    } else if (selType == kActionTypeAudioIndex) { // M-21
+        btn.action = ButtonAction{};
+        btn.action.type = ActionType::Audio;
+        int sel = static_cast<int>(SendMessageW(state.hComboBtnAudio, CB_GETCURSEL, 0, 0));
+        btn.action.audioCommand = kAudioCommands[(sel >= 0 && sel < 5) ? sel : 0];
+        int number = _wtoi(GetWindowTextString(state.hEditBtnArgs).c_str());
+        if (btn.action.audioCommand == L"volumeSet") btn.action.audioLevel = std::clamp(number, 0, 100);
+        else btn.action.audioStep = number > 0 ? std::clamp(number, 1, 50) : 5;
     } else if (selType == kActionTypeMultiIndex) { // M-16
         if (btn.action.type != ActionType::Multi) {
             // Convertir el botón en macro: su acción actual pasa a ser el primer paso
@@ -573,7 +598,8 @@ void SaveCurrentButtonDetail(DialogState& state) {
             sub->workDir = workDir;
             sub->hidden = hidden;
         }
-    } else if (btn.action.type != ActionType::Keys && btn.action.type != ActionType::Multi) {
+    } else if (btn.action.type != ActionType::Keys && btn.action.type != ActionType::Multi &&
+               btn.action.type != ActionType::Audio) {
         btn.action.args = args;
         btn.action.workDir = workDir;
         btn.action.hidden = hidden;
@@ -599,6 +625,7 @@ void RefreshButtonsList(DialogState& state) {
         else if (btn.action.type == ActionType::Toggle) typeStr = L"[toggle]";
         else if (btn.action.type == ActionType::Keys) typeStr = L"[keys]";
         else if (btn.action.type == ActionType::Multi) typeStr = L"[multi]";
+        else if (btn.action.type == ActionType::Audio) typeStr = L"[audio]";
 
         std::wstring itemStr = std::to_wstring(i + 1) + L". " + typeStr + L" " +
                                (btn.label.empty() ? L"(Sin título)" : btn.label);
@@ -636,6 +663,7 @@ void RefreshButtonsList(DialogState& state) {
         else if (btn.action.type == ActionType::Toggle) typeIndex = kActionTypeToggleIndex;
         else if (btn.action.type == ActionType::Keys) typeIndex = kActionTypeKeysIndex;
         else if (btn.action.type == ActionType::Multi) typeIndex = kActionTypeMultiIndex;
+        else if (btn.action.type == ActionType::Audio) typeIndex = kActionTypeAudioIndex;
         SendMessageW(state.hComboBtnActionType, CB_SETCURSEL, typeIndex, 0);
         UpdateActionTypeFields(state, typeIndex);
 
@@ -655,6 +683,13 @@ void RefreshButtonsList(DialogState& state) {
         SendMessageW(state.hCheckBtnDefaultOn, BM_SETCHECK, (isToggle && btn.toggleAction.defaultOn) ? BST_CHECKED : BST_UNCHECKED, 0);
 
         SetWindowTextW(state.hEditBtnArgs, mainAction.args.c_str());
+        if (typeIndex == kActionTypeAudioIndex) { // M-21
+            int cmdIndex = 0;
+            for (int c = 0; c < 5; ++c) if (btn.action.audioCommand == kAudioCommands[c]) cmdIndex = c;
+            SendMessageW(state.hComboBtnAudio, CB_SETCURSEL, cmdIndex, 0);
+            int number = (btn.action.audioCommand == L"volumeSet") ? btn.action.audioLevel : btn.action.audioStep;
+            SetWindowTextW(state.hEditBtnArgs, std::to_wstring(number).c_str());
+        }
         SetWindowTextW(state.hEditBtnWorkDir, mainAction.workDir.c_str());
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, mainAction.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
         SetWindowTextW(state.hEditBtnHotkey, btn.hotkey.c_str());
@@ -934,15 +969,24 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Conmutador On/Off (toggle)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Enviar teclas (keys)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Multi-acción / macro (multi)"));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Control de audio (audio)"));
 
             by += 30;
             pState->hLabelBtnPath = AddTab2(CreateWindowExW(0, L"STATIC", L"Ruta ejecutable:", WS_CHILD, 345, by, 330, 16, hWnd, nullptr, cs->hInstance, nullptr));
             by += 18;
             pState->hEditBtnPath = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 345, by, 255, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_PATH), cs->hInstance, nullptr));
+            // M-21: desplegable de comandos de audio (mismo lugar que la ruta)
+            pState->hComboBtnAudio = AddTab2(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 345, by, 255, 160, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_BTN_AUDIO), cs->hInstance, nullptr));
+            {
+                const wchar_t* audioNames[] = { L"Silenciar / activar sonido (mute)", L"Silenciar / activar micrófono (micMute)",
+                                                L"Subir volumen (volumeUp)", L"Bajar volumen (volumeDown)", L"Fijar volumen (volumeSet)" };
+                for (const auto* a : audioNames) SendMessageW(pState->hComboBtnAudio, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(a));
+                SendMessageW(pState->hComboBtnAudio, CB_SETCURSEL, 0, 0);
+            }
             pState->hBtnBrowsePath = AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_PATH), cs->hInstance, nullptr));
 
             by += 28;
-            AddTab2(CreateWindowExW(0, L"STATIC", L"Argumentos:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hLabelBtnArgs = AddTab2(CreateWindowExW(0, L"STATIC", L"Argumentos:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
             pState->hEditBtnArgs = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 225, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_ARGS), cs->hInstance, nullptr));
 
             by += 28;
@@ -989,6 +1033,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             // Mostrar la pestaña inicial (M-19: puede abrirse directamente en Botones)
             SendMessageW(pState->hTab, TCM_SETCURSEL, pState->initialTab, 0);
             SwitchTab(*pState, pState->initialTab);
+            UpdateActionTypeFields(*pState, static_cast<int>(SendMessageW(pState->hComboBtnActionType, CB_GETCURSEL, 0, 0)));
             if (pState->initialTab == 2) {
                 SetFocus(pState->hEditBtnLabel);
                 SendMessageW(pState->hEditBtnLabel, EM_SETSEL, 0, -1);

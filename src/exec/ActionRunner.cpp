@@ -1,6 +1,7 @@
 #include "exec/ActionRunner.h"
 #include "exec/KeySender.h"
 #include "exec/ProcessLauncher.h"
+#include "exec/AudioController.h"
 #include "core/Logger.h"
 #include <objbase.h>
 #include <thread>
@@ -12,6 +13,9 @@ bool ActionRunner::NeedsWorkerThread(const ButtonAction& action) {
 }
 
 bool ActionRunner::Run(const ButtonAction& action, const RunContext& ctx, std::wstring& outError) {
+    if (action.type == ActionType::Audio) {
+        return AudioController::Execute(action, outError); // M-21
+    }
     if (action.type != ActionType::Keys) {
         return ProcessLauncher::Execute(action, ctx.baseDir, outError);
     }

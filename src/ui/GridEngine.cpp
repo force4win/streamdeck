@@ -452,6 +452,7 @@ Gdiplus::Color GridEngine::GetAccentColor(const std::wstring& accentName, Action
     if (actionType == ActionType::Toggle) return Gdiplus::Color(255, 245, 158, 11); // Amber (M-05)
     if (actionType == ActionType::Keys) return Gdiplus::Color(255, 249, 115, 22);   // Orange (M-15)
     if (actionType == ActionType::Multi) return Gdiplus::Color(255, 168, 85, 247);  // Purple (M-16)
+    if (actionType == ActionType::Audio) return Gdiplus::Color(255, 6, 182, 212);   // Cyan (M-21)
     return Gdiplus::Color(255, 99, 102, 241);                                     // Indigo Exec
 }
 
@@ -472,6 +473,15 @@ void GridEngine::DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const 
         g.DrawRectangle(&pen, cx - r, cy - r * 0.5f, r * 2.0f, r * 1.25f);
         g.DrawLine(&pen, cx - r, cy - r * 0.5f, cx - r * 0.2f, cy - r * 0.8f);
         g.DrawLine(&pen, cx - r * 0.2f, cy - r * 0.8f, cx + r * 0.2f, cy - r * 0.5f);
+    } else if (type == ActionType::Audio) {
+        // M-21: altavoz con ondas
+        Gdiplus::SolidBrush body(color);
+        Gdiplus::PointF spk[6] = {
+            { cx - r, cy - r * 0.3f }, { cx - r * 0.55f, cy - r * 0.3f }, { cx - r * 0.05f, cy - r * 0.75f },
+            { cx - r * 0.05f, cy + r * 0.75f }, { cx - r * 0.55f, cy + r * 0.3f }, { cx - r, cy + r * 0.3f } };
+        g.FillPolygon(&body, spk, 6);
+        g.DrawArc(&pen, cx - r * 0.35f, cy - r * 0.45f, r * 0.9f, r * 0.9f, -50.0f, 100.0f);
+        g.DrawArc(&pen, cx - r * 0.55f, cy - r * 0.8f, r * 1.6f, r * 1.6f, -50.0f, 100.0f);
     } else if (type == ActionType::Multi) {
         // M-16: lista de pasos (tres viñetas con líneas)
         Gdiplus::SolidBrush dot(color);
@@ -827,7 +837,22 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         // 3.1 Badge en esquina superior derecha
         // M-03: si el hotkey no pudo registrarse se muestra un badge de aviso "⚠"
         // M-05: los conmutadores muestran automáticamente ON / OFF
+        // M-21: estado real del audio
+        const bool isAudio = (btn.action.type == ActionType::Audio);
+        const bool audioMuteCmd = isAudio && btn.action.audioCommand == L"mute";
+        const bool audioMicCmd = isAudio && btn.action.audioCommand == L"micMute";
+        std::wstring audioBadge;
+        bool audioLed = false, audioLedOn = false;
+        if (audioMicCmd && ctx.micKnown) {
+            audioBadge = ctx.micMuted ? L"MIC OFF" : L"MIC";
+            audioLed = true; audioLedOn = !ctx.micMuted;
+        } else if (isAudio && !audioMicCmd && ctx.audioKnown) {
+            audioBadge = (audioMuteCmd && ctx.audioMuted) ? std::wstring(L"MUTE") : std::to_wstring(ctx.audioVolume) + L"%";
+            if (audioMuteCmd) { audioLed = true; audioLedOn = !ctx.audioMuted; }
+        }
+
         std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
+                              : (isAudio && btn.badge.empty() && !audioBadge.empty()) ? audioBadge // M-21
                               : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF")
                               : ((btn.badge.empty() && btn.action.type == ActionType::Multi)
                                     ? L"×" + std::to_wstring(btn.steps.size())                   // M-16
@@ -843,12 +868,12 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
         }
 
-        // M-05: LED indicador en la esquina inferior izquierda
-        if (isToggle) {
+        // M-05: LED indicador en la esquina inferior izquierda (M-21: también silencio de audio)
+        if (isToggle || audioLed) {
             float ledSize = 7.0f;
             float ledX = shiftedRect.X + 9.0f;
             float ledY = shiftedRect.Y + shiftedRect.Height - ledSize - 8.0f;
-            if (btn.toggleState) {
+            if (isToggle ? btn.toggleState : audioLedOn) {
                 Gdiplus::SolidBrush ledGlow(Gdiplus::Color(90, 52, 211, 153));
                 g.FillEllipse(&ledGlow, ledX - 3.0f, ledY - 3.0f, ledSize + 6.0f, ledSize + 6.0f);
                 Gdiplus::SolidBrush ledOn(Gdiplus::Color(255, 52, 230, 160));

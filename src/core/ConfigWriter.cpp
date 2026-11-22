@@ -25,6 +25,13 @@ json SerializeSimpleAction(const ButtonAction& action) {
             ja["type"] = "open";
             ja["target"] = utils::WideToUtf8(action.target);
             break;
+        case ActionType::Audio:
+            // M-21
+            ja["type"] = "audio";
+            ja["command"] = utils::WideToUtf8(action.audioCommand);
+            if (action.audioCommand == L"volumeUp" || action.audioCommand == L"volumeDown") ja["step"] = action.audioStep;
+            if (action.audioCommand == L"volumeSet") ja["level"] = action.audioLevel;
+            return ja;
         case ActionType::Keys:
             // M-15
             ja["type"] = "keys";

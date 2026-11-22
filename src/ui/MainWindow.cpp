@@ -10,6 +10,7 @@
 #include <set>
 #include "exec/ProcessLauncher.h"
 #include "exec/ActionRunner.h"
+#include "exec/AudioController.h"
 #include <memory>
 #include "utils/StringUtils.h"
 #include "utils/SystemStats.h"
@@ -722,6 +723,11 @@ void MainWindow::OnPaint() {
     ctx.dragSourceIndex = m_dragSourceIndex;
     ctx.dragTargetIndex = m_dragTargetIndex;
     ctx.dragCursorPos = m_dragCursorPos;
+    ctx.audioKnown = m_audioKnown;     // M-21
+    ctx.audioVolume = m_audioVolume;
+    ctx.audioMuted = m_audioMuted;
+    ctx.micKnown = m_micKnown;
+    ctx.micMuted = m_micMuted;
 
     GridEngine::Render(memDC, clientRect, m_config, m_baseDir, m_iconCache, ctx);
 
@@ -1055,7 +1061,11 @@ void MainWindow::TriggerButton(int index, bool fromHotkey) {
 bool MainWindow::RunButtonAction(const ButtonAction& action, int index, const ButtonItem& btn,
                                  bool fromHotkey, std::wstring& outError) {
     if (!ActionRunner::NeedsWorkerThread(action)) {
-        return ProcessLauncher::Execute(action, m_baseDir, outError);
+        RunContext simple;
+        simple.baseDir = m_baseDir;
+        bool ok = ActionRunner::Run(action, simple, outError); // exec / batch / open / audio
+        if (action.type == ActionType::Audio) RefreshAudioState(); // M-21: reflejar el cambio al instante
+        return ok;
     }
 
     // M-15: acciones que simulan teclado -> hilo de trabajo, resultado vía ActionRunner::kResultMessage
@@ -1144,6 +1154,7 @@ void MainWindow::SelectProfile(int profileIndex) {
     m_pressedIndex = -1;
 
     m_statusMessage = L"Perfil activo: " + m_config.profiles[profileIndex].name;
+    RefreshAudioState(); // M-21
     RegisterHotkeys(); // M-03: los hotkeys siguen al perfil activo
     UpdateTrayTooltip(); // M-04
     SaveWindowState();
@@ -1153,6 +1164,23 @@ void MainWindow::SelectProfile(int profileIndex) {
 // ==========================================
 // M-24: Páginas
 // ==========================================
+void MainWindow::RefreshAudioState() {
+    bool hasAudio = false;
+    for (const auto& btn : m_config.CurrentButtons()) {
+        if (btn.action.type == ActionType::Audio) { hasAudio = true; break; }
+    }
+    if (!hasAudio) {
+        m_audioKnown = m_micKnown = false;
+        return;
+    }
+    AudioController::State st = AudioController::Query();
+    m_audioKnown = st.outputAvailable;
+    m_audioVolume = st.volume;
+    m_audioMuted = st.muted;
+    m_micKnown = st.micAvailable;
+    m_micMuted = st.micMuted;
+}
+
 void MainWindow::SetPage(int page) {
     int count = m_config.PageCount();
     page = std::clamp(page, 0, count - 1);
@@ -1231,6 +1259,7 @@ void MainWindow::OnTimer(UINT_PTR timerId) {
         utils::SystemStats::Instance().Update();
         m_cpuPercent = utils::SystemStats::Instance().GetCpuUsagePercent();
         m_ramUsedMB = utils::SystemStats::Instance().GetRamUsedMB();
+        RefreshAudioState(); // M-21
         InvalidateRect(m_hwnd, nullptr, FALSE);
         return;
     }

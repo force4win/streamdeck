@@ -130,7 +130,7 @@ src/
 | M-18 | Recarga Automática de config.json | 🟡 Media | ✅ COMPLETADA | — |
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | ✅ COMPLETADA | M-01 |
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | ✅ COMPLETADA | — |
-| M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | ✅ COMPLETADA | — |
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
@@ -1417,7 +1417,26 @@ Nuevo tipo de acción `audio` para controlar el volumen del sistema y el micróf
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `src/exec/AudioController.h/.cpp` (`Query()`, `Execute()`, `IsValidCommand()` con `IMMDeviceEnumerator` + `IAudioEndpointVolume`)  
+>
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`ActionType::Audio`, `audioCommand`, `audioStep`, `audioLevel`)  
+> - `src/core/ConfigLoader.cpp` / `ConfigWriter.cpp` (tipo `audio` con `command`, `step` 1 – 50 y `level` 0 – 100; validación del comando)  
+> - `src/exec/ActionRunner.cpp` (despacho de `audio`; también válido como paso de macro o acción de conmutador)  
+> - `src/ui/GridEngine.h/.cpp` (estado de audio en `RenderContext`; insignia automática con el volumen, `MUTE`, `MIC` / `MIC OFF`; LED en `mute` / `micMute`; glifo de altavoz; acento cian)  
+> - `src/ui/MainWindow.h/.cpp` (`RefreshAudioState()` en el temporizador de 2 s, al cambiar de perfil y justo después de cada acción de audio; las acciones síncronas pasan por `ActionRunner::Run`)  
+> - `src/ui/ConfigDialog.cpp` (tipo "Control de audio"; desplegable de comandos en lugar de la ruta; "Paso o nivel (%)" reutiliza el campo de argumentos)  
+> - `CMakeLists.txt` (nueva fuente)  
+>
+> **Notas:**  
+> - Salida: dispositivo predeterminado `eRender` / `eMultimedia`; micrófono: `eCapture` / `eCommunications`.
+> - Los GUID de Core Audio se definen localmente: no hace falta enlazar `uuid` (la especificación lo preveía).
+> - El estado solo se consulta si el perfil activo tiene botones de audio.
+> - Cambiar el dispositivo de salida predeterminado queda fuera de alcance (API no documentada), como indicaba la especificación.
+> - Verificado contra el sistema real, restaurando el estado al final: `volumeUp` 3 % → 8 %, `volumeSet` → 3 %, `mute` ×2 → vuelve a sin silencio; comando inválido rechazado. Capturas del panel (volumen, MIC, LED) y del editor con el desplegable.
 
 ---
 

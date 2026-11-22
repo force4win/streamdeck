@@ -23,6 +23,13 @@ struct RenderContext {
     int dragSourceIndex = -1;
     int dragTargetIndex = -1;
     POINT dragCursorPos{ 0, 0 };
+
+    // M-21: estado de audio para los botones de tipo audio
+    bool audioKnown = false;
+    int audioVolume = 0;
+    bool audioMuted = false;
+    bool micKnown = false;
+    bool micMuted = false;
 };
 
 class GridEngine {
