@@ -47,7 +47,10 @@ private:
     void OnForegroundChanged(HWND hwnd);                // M-15 / M-22
     static void CALLBACK WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject,
                                       LONG idChild, DWORD threadId, DWORD timeMs);
-    void ReloadConfiguration();
+    void ReloadConfiguration(bool silent = false); // M-18: silent = recarga automática (sin diálogos)
+    void CheckConfigFileChanged();                  // M-18
+    unsigned long long ReadConfigStamp() const;     // M-18: fecha de modificación + tamaño
+    void MarkConfigWritten();                       // M-18: tras escribir config.json desde la app
     void ToggleAlwaysOnTop();
     void SelectProfile(int profileIndex);
     void ApplyWindowLayout();
@@ -110,6 +113,9 @@ private:
     bool m_minimizedToTray = false;
     bool m_exiting = false;
     bool m_isolated = false;
+    bool m_editorOpen = false;                 // M-18: no recargar mientras el Editor Visual está abierto
+    unsigned long long m_configStamp = 0;      // M-18: última versión conocida de config.json
+    unsigned long long m_pendingStamp = 0;     // M-18: cambio detectado pendiente de estabilizarse
     double m_scale = 1.0; // M-14: (DPI / 96) × window.uiScale
 
     // M-15: última ventana de otra aplicación que tuvo el foco (destino de las acciones keys)
@@ -129,6 +135,8 @@ private:
     static constexpr UINT_PTR kFeedbackTimerId = 1001;
     static constexpr UINT_PTR kAnimTimerId = 1002;
     static constexpr UINT_PTR kStatsTimerId = 1003;
+    static constexpr UINT_PTR kConfigWatchTimerId = 1004; // M-18
+    static constexpr UINT kConfigWatchMs = 1000;
     static constexpr UINT_PTR kFeedbackTickMs = 40;
     static constexpr UINT_PTR kAnimTickMs = 25; // ~40 FPS suave para el shimmer
     static constexpr UINT_PTR kStatsTickMs = 2000;

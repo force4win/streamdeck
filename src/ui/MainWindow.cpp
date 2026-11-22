@@ -236,6 +236,10 @@ bool MainWindow::Initialize(bool startHidden) {
     m_ramUsedMB = utils::SystemStats::Instance().GetRamUsedMB();
     SetTimer(m_hwnd, kStatsTimerId, static_cast<UINT>(kStatsTickMs), nullptr);
 
+    // M-18: vigilar cambios de config.json hechos con cualquier editor
+    m_configStamp = ReadConfigStamp();
+    SetTimer(m_hwnd, kConfigWatchTimerId, kConfigWatchMs, nullptr);
+
     // M-03: Registrar hotkeys globales del perfil activo
     RegisterHotkeys();
 
@@ -306,6 +310,7 @@ void MainWindow::ToggleAutoStart() {
     // Persistir la preferencia en config.json
     m_config.window.autoStart = enable;
     ConfigWriter::WriteToFile(m_configPath, m_config);
+    MarkConfigWritten(); // M-18
 
     m_statusMessage = enable ? L"Se iniciará con Windows (oculto en la bandeja)" : L"Inicio automático desactivado";
     Logger::Instance().Info(enable ? "Auto-inicio activado por el usuario." : "Auto-inicio desactivado por el usuario.");
@@ -659,6 +664,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             KillTimer(m_hwnd, kFeedbackTimerId);
             KillTimer(m_hwnd, kAnimTimerId);
             KillTimer(m_hwnd, kStatsTimerId);
+            KillTimer(m_hwnd, kConfigWatchTimerId);
             PostQuitMessage(0);
             return 0;
 
@@ -893,6 +899,7 @@ void MainWindow::EndDrag(int targetIndex) {
         m_dragSourceIndex != targetIndex) {
         std::swap(buttons[m_dragSourceIndex], buttons[targetIndex]);
         ConfigWriter::WriteToFile(m_configPath, m_config);
+        MarkConfigWritten(); // M-18
         RegisterHotkeys(); // M-03: los índices de botón han cambiado
         m_statusMessage = L"Botones reordenados con éxito";
     } else {
@@ -1092,6 +1099,10 @@ void MainWindow::SelectProfile(int profileIndex) {
 }
 
 void MainWindow::OnTimer(UINT_PTR timerId) {
+    if (timerId == kConfigWatchTimerId) {
+        CheckConfigFileChanged(); // M-18
+        return;
+    }
     if (timerId == kStatsTimerId) {
         utils::SystemStats::Instance().Update();
         m_cpuPercent = utils::SystemStats::Instance().GetCpuUsagePercent();
@@ -1213,7 +1224,10 @@ void MainWindow::OnCommand(WORD cmdId) {
             AppConfig newConfig = m_config;
             // M-03: liberar hotkeys mientras el editor está abierto (permite grabar atajos ya asignados)
             m_hotkeyManager.UnregisterAll();
-            if (ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig)) {
+            m_editorOpen = true; // M-18
+            bool saved = ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig);
+            m_editorOpen = false;
+            if (saved) {
                 ReloadConfiguration();
             } else {
                 RegisterHotkeys();
@@ -1253,13 +1267,57 @@ void MainWindow::OnCommand(WORD cmdId) {
     }
 }
 
-void MainWindow::ReloadConfiguration() {
+unsigned long long MainWindow::ReadConfigStamp() const {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(m_configPath.c_str(), GetFileExInfoStandard, &data)) return 0;
+    unsigned long long time = (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32) |
+                              data.ftLastWriteTime.dwLowDateTime;
+    unsigned long long size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+    return time ^ (size * 0x9E3779B97F4A7C15ULL);
+}
+
+void MainWindow::MarkConfigWritten() {
+    m_configStamp = ReadConfigStamp();
+    m_pendingStamp = 0;
+}
+
+void MainWindow::CheckConfigFileChanged() {
+    if (m_editorOpen || m_dragging) return;
+    unsigned long long stamp = ReadConfigStamp();
+    if (stamp == 0 || stamp == m_configStamp) {
+        m_pendingStamp = 0;
+        return;
+    }
+    if (stamp != m_pendingStamp) {
+        // Primer aviso del cambio: esperar al siguiente tick para que el editor termine de guardar
+        m_pendingStamp = stamp;
+        return;
+    }
+    Logger::Instance().Info("config.json modificado externamente: recarga automatica.");
+    ReloadConfiguration(true);
+}
+
+void MainWindow::ReloadConfiguration(bool silent) {
     AppConfig newConfig;
     std::wstring fatalError;
     if (!ConfigLoader::LoadFromFile(m_configPath, m_baseDir, newConfig, fatalError)) {
-        MessageBoxW(m_hwnd, fatalError.c_str(), L"Error al recargar config.json", MB_ICONERROR | MB_OK);
+        MarkConfigWritten(); // M-18: no reintentar hasta el próximo cambio del archivo
+        if (silent) {
+            // M-18: en recarga automática no se interrumpe al usuario con un diálogo
+            std::wstring detail = fatalError;
+            size_t nlPos = detail.find(L'\n');
+            if (nlPos != std::wstring::npos) detail = detail.substr(nlPos + 1);
+            size_t atPos = detail.find(L"at line");
+            if (atPos != std::wstring::npos) detail = detail.substr(atPos + 3); // "line 1, column 29: ..." 
+            if (detail.size() > 90) detail = detail.substr(0, 90) + L"…";
+            m_statusMessage = L"⚠ Error en config.json, se mantiene la anterior: " + detail;
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+        } else {
+            MessageBoxW(m_hwnd, fatalError.c_str(), L"Error al recargar config.json", MB_ICONERROR | MB_OK);
+        }
         return;
     }
+    MarkConfigWritten(); // M-18
 
     m_iconCache.Clear();
     int previousProfile = m_config.activeProfileIndex;
@@ -1273,7 +1331,7 @@ void MainWindow::ReloadConfiguration() {
     m_hoveredProfileIndex = -1;
 
     ApplyWindowLayout();
-    m_statusMessage = L"Configuracion recargada con exito";
+    m_statusMessage = silent ? L"✓ config.json recargado automáticamente" : L"Configuracion recargada con exito";
     RegisterHotkeys(); // M-03: re-registrar tras recargar
     UpdateTrayTooltip(); // M-04
     SyncAutoStart();     // M-07: el Editor Visual o una edición manual pueden cambiar autoStart
@@ -1327,7 +1385,9 @@ void MainWindow::ImportProfile() {
 
     std::wstring importedName = imported.name;
     m_config.profiles.push_back(std::move(imported));
-    if (!ConfigWriter::WriteToFile(m_configPath, m_config)) {
+    bool written = ConfigWriter::WriteToFile(m_configPath, m_config);
+    if (written) MarkConfigWritten(); // M-18
+    if (!written) {
         m_config.profiles.pop_back();
         MessageBoxW(m_hwnd, L"No se pudo escribir config.json con el perfil importado.", L"Importar perfil", MB_ICONERROR | MB_OK);
         return;

@@ -127,7 +127,7 @@ src/
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | ✅ COMPLETADA | M-03 |
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | ✅ COMPLETADA | M-15 |
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | ✅ COMPLETADA | M-03, M-04 |
-| M-18 | Recarga Automática de config.json | 🟡 Media | 🔲 PENDIENTE | — |
+| M-18 | Recarga Automática de config.json | 🟡 Media | ✅ COMPLETADA | — |
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | 🔲 PENDIENTE | M-01 |
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
@@ -1273,7 +1273,19 @@ Aplicar los cambios de `config.json` al guardarlo en cualquier editor de texto, 
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/MainWindow.h` (`kConfigWatchTimerId`, `ReloadConfiguration(bool silent)`, `CheckConfigFileChanged()`, `ReadConfigStamp()`, `MarkConfigWritten()`, `m_editorOpen`, `m_configStamp`, `m_pendingStamp`)  
+> - `src/ui/MainWindow.cpp` (temporizador de 1 s; recarga silenciosa; escrituras propias marcan la nueva versión: auto-inicio, reordenar, importar, recargas)  
+> - `src/ui/GridEngine.cpp` (el mensaje de estado del pie va siempre en una línea con "…")  
+>
+> **Notas:**  
+> - La "versión" del archivo combina la fecha de última escritura y el tamaño (`GetFileAttributesExW`). Un cambio se aplica cuando se observa igual en dos ticks consecutivos, para no leer un archivo a medio guardar.
+> - En recarga automática un error de sintaxis no abre diálogo: se mantiene la configuración anterior y el pie muestra "⚠ Error en config.json, se mantiene la anterior: line X, column Y…". No se reintenta hasta el siguiente cambio del archivo.
+> - No se recarga con el Editor Visual abierto (su bucle modal también procesa los temporizadores) ni durante un arrastre.
+> - Verificado en una copia aislada: editar la etiqueta y el tema desde fuera se aplica en ~2 s; escribir un JSON roto muestra el aviso y conserva el panel.
 
 ---
 

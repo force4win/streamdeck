@@ -1029,7 +1029,13 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     std::wstring statusStr = ctx.statusMessage.empty() ? L"Listo • Stream Deck Virtual activo" : ctx.statusMessage;
     Gdiplus::RectF statusRect(26.0f, footerY, w - 170.0f, static_cast<float>(kFooterHeight));
     Gdiplus::SolidBrush statusTextBrush(th.mutedText);
-    g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &leftFormat, &statusTextBrush);
+    // Siempre en una línea: los mensajes largos se recortan con "…" (M-18)
+    Gdiplus::StringFormat statusFormat;
+    statusFormat.SetAlignment(Gdiplus::StringAlignmentNear);
+    statusFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    statusFormat.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    statusFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &statusFormat, &statusTextBrush);
 
     // RAM del sistema en extremo derecho
     if (config.window.showSystemStats && ctx.ramUsedMB > 0) {
