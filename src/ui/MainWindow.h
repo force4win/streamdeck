@@ -45,6 +45,7 @@ private:
     HWND KeysTargetWindow(bool fromHotkey) const;       // M-15
     void OnActionResult(const ActionResult& result);    // M-15 / M-16
     void OnForegroundChanged(HWND hwnd);                // M-15 / M-22
+    void AutoSwitchProfileFor(HWND hwnd);               // M-22
     static void CALLBACK WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject,
                                       LONG idChild, DWORD threadId, DWORD timeMs);
     void ReloadConfiguration(bool silent = false); // M-18: silent = recarga automática (sin diálogos)

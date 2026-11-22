@@ -112,6 +112,11 @@ json SerializeProfile(const Profile& prof) {
     jp["id"] = prof.id;
     jp["name"] = utils::WideToUtf8(prof.name);
     jp["icon"] = utils::WideToUtf8(prof.icon);
+    if (!prof.autoSwitch.empty()) { // M-22
+        json apps = json::array();
+        for (const auto& app : prof.autoSwitch) apps.push_back(utils::WideToUtf8(app));
+        jp["autoSwitch"] = apps;
+    }
 
     json jButtons = json::array();
     for (const auto& btn : prof.buttons) {
@@ -138,6 +143,7 @@ json BuildJsonConfig(const AppConfig& config) {
     jw["autoStart"] = config.window.autoStart;
     jw["uiScale"] = config.window.uiScale;
     jw["toggleHotkey"] = utils::WideToUtf8(config.window.toggleHotkey);
+    jw["autoSwitchProfiles"] = config.window.autoSwitchProfiles;
     j["window"] = jw;
 
     j["executingFeedbackMs"] = config.executingFeedbackMs;

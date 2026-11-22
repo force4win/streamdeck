@@ -131,7 +131,7 @@ src/
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | ✅ COMPLETADA | M-01 |
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | ✅ COMPLETADA | — |
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | ✅ COMPLETADA | — |
-| M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
+| M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | ✅ COMPLETADA | M-15 |
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | 🔲 PENDIENTE | — |
@@ -1472,7 +1472,19 @@ Activar un perfil automáticamente al pasar a cierta aplicación (por ejemplo "C
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`Profile::autoSwitch`, `WindowConfig::autoSwitchProfiles = true`)  
+> - `src/core/ConfigLoader.cpp` / `ConfigWriter.cpp` (lista `autoSwitch` por perfil y `window.autoSwitchProfiles`)  
+> - `src/ui/MainWindow.h/.cpp` (`AutoSwitchProfileFor()`, llamado desde `OnForegroundChanged()`: nombre del ejecutable con `QueryFullProcessImageNameW` y comparación sin distinguir mayúsculas)  
+> - `src/ui/ConfigDialog.cpp` (campo "Apps que activan este perfil" en la pestaña Perfiles; casilla "Cambiar de perfil según la aplicación activa" en Apariencia)  
+>
+> **Notas:**  
+> - Reutiliza el hook `EVENT_SYSTEM_FOREGROUND` de M-15 (que ya ignora las ventanas propias), así que no añade coste cuando no hay reglas: si ningún perfil tiene `autoSwitch`, no se abre ningún proceso.
+> - Sin coincidencia se mantiene el perfil actual. No se cambia de perfil con el editor abierto, durante un arrastre o con una confirmación pendiente.
+> - Verificado en una copia aislada con `autoSwitch: ["notepad.exe"]` en "Sistema & Tools": al dar el foco a un Bloc de notas el panel cambia a ese perfil, el pie lo indica y el log registra el cambio.
 
 ---
 

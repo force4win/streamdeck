@@ -83,6 +83,7 @@ struct Profile {
     std::string id;
     std::wstring name;
     std::wstring icon; // Emoji o abreviatura (ej. L"💻", L"🎧", L"⚡")
+    std::vector<std::wstring> autoSwitch; // M-22: ejecutables que activan este perfil (ej. L"Code.exe")
     std::vector<ButtonItem> buttons;
 };
 
@@ -99,6 +100,7 @@ struct WindowConfig {
     bool autoStart = false;      // M-07: registrar en HKCU\...\Run al iniciar Windows
     double uiScale = 1.0;        // M-14: zoom manual de la interfaz (0.75 - 2.0), además del DPI
     std::wstring toggleHotkey;   // M-17: atajo global para mostrar/ocultar el panel (vacío = desactivado)
+    bool autoSwitchProfiles = true; // M-22: cambiar de perfil según la aplicación activa
 };
 
 struct AppConfig {

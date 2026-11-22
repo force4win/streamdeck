@@ -1099,6 +1099,47 @@ void MainWindow::OnForegroundChanged(HWND hwnd) {
     GetWindowThreadProcessId(hwnd, &pid);
     if (pid == GetCurrentProcessId()) return;
     m_lastExternalForeground = hwnd;
+    AutoSwitchProfileFor(hwnd); // M-22
+}
+
+// M-22: activa el perfil cuyo "autoSwitch" contiene el ejecutable de la ventana activa
+void MainWindow::AutoSwitchProfileFor(HWND hwnd) {
+    if (!m_config.window.autoSwitchProfiles || m_editorOpen || m_dragging || m_confirmOpen) return;
+
+    bool anyRule = false;
+    for (const auto& prof : m_config.profiles) {
+        if (!prof.autoSwitch.empty()) { anyRule = true; break; }
+    }
+    if (!anyRule) return;
+
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!proc) return;
+    wchar_t buffer[MAX_PATH] = {};
+    DWORD size = MAX_PATH;
+    BOOL ok = QueryFullProcessImageNameW(proc, 0, buffer, &size);
+    CloseHandle(proc);
+    if (!ok) return;
+
+    std::wstring exe(buffer, size);
+    size_t slash = exe.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) exe = exe.substr(slash + 1);
+
+    for (size_t i = 0; i < m_config.profiles.size(); ++i) {
+        for (const auto& app : m_config.profiles[i].autoSwitch) {
+            if (_wcsicmp(app.c_str(), exe.c_str()) == 0) {
+                if (static_cast<int>(i) != m_config.activeProfileIndex) {
+                    SelectProfile(static_cast<int>(i));
+                    m_statusMessage = L"Perfil automático: " + m_config.profiles[i].name + L" (" + exe + L")";
+                    Logger::Instance().LogW(LogLevel::Info, L"Cambio automatico de perfil a '" +
+                                            m_config.profiles[i].name + L"' por " + exe);
+                    InvalidateRect(m_hwnd, nullptr, FALSE);
+                }
+                return;
+            }
+        }
+    }
 }
 
 void CALLBACK MainWindow::WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject,

@@ -48,6 +48,7 @@ enum ControlIds : int {
     IDC_LABEL_FEEDBACK_VAL,
     IDC_CHECK_TRAY,
     IDC_CHECK_AUTOSTART,
+    IDC_CHECK_AUTOSWITCH,   // M-22
     IDC_SLIDER_UISCALE,     // M-14
     IDC_EDIT_PANEL_HOTKEY,  // M-17
     IDC_BTN_REC_PANEL_HOTKEY,
@@ -64,6 +65,7 @@ enum ControlIds : int {
     IDC_EDIT_PROF_NAME,
     IDC_EDIT_PROF_ICON,
     IDC_EDIT_PROF_ID,
+    IDC_EDIT_PROF_APPS,     // M-22
     IDC_BTN_PROF_EXPORT,
     IDC_BTN_PROF_IMPORT,
 
@@ -148,6 +150,8 @@ struct DialogState {
     HWND hEditProfName = nullptr;
     HWND hEditProfIcon = nullptr;
     HWND hEditProfId = nullptr;
+    HWND hEditProfApps = nullptr;    // M-22
+    HWND hCheckAutoSwitch = nullptr; // M-22
 
     // Tab 2
     HWND hListButtons = nullptr;
@@ -243,6 +247,28 @@ ButtonItem MakeNewButton() {
     return btn;
 }
 
+// M-22: "Code.exe, obs64.exe" <-> lista
+std::vector<std::wstring> ParseAppList(const std::wstring& text) {
+    std::vector<std::wstring> apps;
+    size_t start = 0;
+    while (start <= text.size()) {
+        size_t comma = text.find_first_of(L",;", start);
+        std::wstring part = text.substr(start, comma == std::wstring::npos ? std::wstring::npos : comma - start);
+        size_t b = part.find_first_not_of(L" \t");
+        size_t e = part.find_last_not_of(L" \t");
+        if (b != std::wstring::npos) apps.push_back(part.substr(b, e - b + 1));
+        if (comma == std::wstring::npos) break;
+        start = comma + 1;
+    }
+    return apps;
+}
+
+std::wstring JoinAppList(const std::vector<std::wstring>& apps) {
+    std::wstring out;
+    for (size_t i = 0; i < apps.size(); ++i) out += (i ? L", " : L"") + apps[i];
+    return out;
+}
+
 void SetControlFont(HWND hWnd, HFONT hFont) {
     SendMessageW(hWnd, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), TRUE);
 }
@@ -296,10 +322,12 @@ void RefreshProfilesList(DialogState& state) {
         SetWindowTextW(state.hEditProfName, prof.name.c_str());
         SetWindowTextW(state.hEditProfIcon, prof.icon.c_str());
         SetWindowTextW(state.hEditProfId, utils::Utf8ToWide(prof.id).c_str());
+        SetWindowTextW(state.hEditProfApps, JoinAppList(prof.autoSwitch).c_str()); // M-22
     } else {
         SetWindowTextW(state.hEditProfName, L"");
         SetWindowTextW(state.hEditProfIcon, L"");
         SetWindowTextW(state.hEditProfId, L"");
+        SetWindowTextW(state.hEditProfApps, L"");
     }
 }
 
@@ -732,6 +760,7 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.showSystemStats = (SendMessageW(state.hCheckStats, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.minimizeToTray = (SendMessageW(state.hCheckTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.autoStart = (SendMessageW(state.hCheckAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    state.editConfig.window.autoSwitchProfiles = (SendMessageW(state.hCheckAutoSwitch, BM_GETCHECK, 0, 0) == BST_CHECKED); // M-22
     state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
     state.editConfig.window.uiScale = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0)) / 100.0; // M-14
     if (state.recordingHotkey && state.recEdit == state.hEditPanelHotkey) StopHotkeyRecording(state, true);
@@ -746,6 +775,7 @@ void ReadAllData(DialogState& state) {
         if (!idW.empty()) {
             p.id = utils::WideToUtf8(idW);
         }
+        p.autoSwitch = ParseAppList(GetWindowTextString(state.hEditProfApps)); // M-22
     }
 
     // 3. Tab Botones (guardar botón seleccionado)
@@ -865,6 +895,11 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             pState->hCheckAutoStart = AddTab0(CreateWindowExW(0, L"BUTTON", L"Iniciar con Windows (arranca oculto en la bandeja)", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 380, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_AUTOSTART), cs->hInstance, nullptr));
             SendMessageW(pState->hCheckAutoStart, BM_SETCHECK, pState->editConfig.window.autoStart ? BST_CHECKED : BST_UNCHECKED, 0);
 
+            // M-22: cambio automático de perfil
+            yOff += 28;
+            pState->hCheckAutoSwitch = AddTab0(CreateWindowExW(0, L"BUTTON", L"Cambiar de perfil según la aplicación activa", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 380, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_AUTOSWITCH), cs->hInstance, nullptr));
+            SendMessageW(pState->hCheckAutoSwitch, BM_SETCHECK, pState->editConfig.window.autoSwitchProfiles ? BST_CHECKED : BST_UNCHECKED, 0);
+
             // M-14: escala de la interfaz (columna derecha)
             AddTab0(CreateWindowExW(0, L"STATIC", L"Escala interfaz:", WS_CHILD, 450, 50, 110, 20, hWnd, nullptr, cs->hInstance, nullptr));
             pState->hSliderUiScale = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 450, 72, 170, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_UISCALE), cs->hInstance, nullptr));
@@ -914,8 +949,12 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             AddTab1(CreateWindowExW(0, L"STATIC", L"Identificador interno (ID):", WS_CHILD, 360, 220, 250, 20, hWnd, nullptr, cs->hInstance, nullptr));
             pState->hEditProfId = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 360, 242, 310, 24, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PROF_ID), cs->hInstance, nullptr));
 
-            AddTab1(CreateWindowExW(0, L"STATIC", L"Tip: Cada perfil agrupa una rejilla completa de botones independientes que puedes alternar con un clic en la pestaña superior.",
-                WS_CHILD, 360, 290, 310, 60, hWnd, nullptr, cs->hInstance, nullptr));
+            // M-22: aplicaciones que activan el perfil automáticamente
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Apps que activan este perfil (separadas por comas):", WS_CHILD, 360, 280, 310, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditProfApps = AddTab1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 360, 302, 310, 24, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PROF_APPS), cs->hInstance, nullptr));
+
+            AddTab1(CreateWindowExW(0, L"STATIC", L"Ej.: Code.exe, obs64.exe. Tip: cada perfil agrupa una rejilla completa de botones que puedes alternar con un clic en la pestaña superior.",
+                WS_CHILD, 360, 334, 310, 60, hWnd, nullptr, cs->hInstance, nullptr));
 
             RefreshProfilesList(*pState);
 
@@ -1052,6 +1091,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                         p.icon = GetWindowTextString(pState->hEditProfIcon);
                         std::wstring idW = GetWindowTextString(pState->hEditProfId);
                         if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+                    p.autoSwitch = ParseAppList(GetWindowTextString(pState->hEditProfApps)); // M-22
                     }
                 } else if (pState->currentTab == 2) {
                     SaveCurrentButtonDetail(*pState);
@@ -1089,6 +1129,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     p.icon = GetWindowTextString(pState->hEditProfIcon);
                     std::wstring idW = GetWindowTextString(pState->hEditProfId);
                     if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+                    p.autoSwitch = ParseAppList(GetWindowTextString(pState->hEditProfApps)); // M-22
                 }
 
                 int sel = static_cast<int>(SendMessageW(pState->hListProfiles, LB_GETCURSEL, 0, 0));
@@ -1098,6 +1139,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     SetWindowTextW(pState->hEditProfName, p.name.c_str());
                     SetWindowTextW(pState->hEditProfIcon, p.icon.c_str());
                     SetWindowTextW(pState->hEditProfId, utils::Utf8ToWide(p.id).c_str());
+                    SetWindowTextW(pState->hEditProfApps, JoinAppList(p.autoSwitch).c_str()); // M-22
                 }
             } else if (cId == IDC_EDIT_PROF_NAME && code == EN_CHANGE) {
                 if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
@@ -1138,6 +1180,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     p.icon = GetWindowTextString(pState->hEditProfIcon);
                     std::wstring idW = GetWindowTextString(pState->hEditProfId);
                     if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+                    p.autoSwitch = ParseAppList(GetWindowTextString(pState->hEditProfApps)); // M-22
 
                     std::wstring dest = ProfileIO::PromptExportPath(hWnd, p.name);
                     if (!dest.empty()) {

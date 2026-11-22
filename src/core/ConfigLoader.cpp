@@ -147,6 +147,14 @@ Profile ParseProfile(const json& jp) {
     profile.id = jp.value("id", "profile");
     profile.name = utils::Utf8ToWide(jp.value("name", "Perfil"));
     profile.icon = utils::Utf8ToWide(jp.value("icon", "⚡"));
+    // M-22: aplicaciones que activan el perfil
+    if (jp.contains("autoSwitch") && jp["autoSwitch"].is_array()) {
+        for (const auto& app : jp["autoSwitch"]) {
+            if (app.is_string() && !app.get<std::string>().empty()) {
+                profile.autoSwitch.push_back(utils::Utf8ToWide(app.get<std::string>()));
+            }
+        }
+    }
 
     if (jp.contains("buttons") && jp["buttons"].is_array()) {
         for (const auto& jb : jp["buttons"]) {
@@ -211,6 +219,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
         cfg.window.autoStart = w.value("autoStart", false);
         cfg.window.uiScale = std::clamp(w.value("uiScale", 1.0), 0.75, 2.0);
         cfg.window.toggleHotkey = utils::Utf8ToWide(w.value("toggleHotkey", ""));
+        cfg.window.autoSwitchProfiles = w.value("autoSwitchProfiles", true);
     }
 
     cfg.executingFeedbackMs = std::clamp(j.value("executingFeedbackMs", 800), 100, 5000);
