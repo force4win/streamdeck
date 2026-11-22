@@ -1178,6 +1178,26 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
 
+    // M-19: acciones sobre el botón (o hueco vacío) bajo el cursor
+    m_contextButtonIndex = -1;
+    {
+        POINT clientPt = screenPt;
+        ScreenToClient(m_hwnd, &clientPt);
+        POINT logical = ToLogical(clientPt);
+        const auto& buttons = m_config.CurrentButtons();
+        const int capacity = m_config.window.columns * m_config.window.rows;
+        int slot = GridEngine::HitTestButton(m_config.window, capacity, logical);
+        if (slot >= 0 && slot < static_cast<int>(buttons.size())) {
+            m_contextButtonIndex = slot;
+            std::wstring label = buttons[slot].label.empty() ? L"(sin título)" : buttons[slot].label;
+            AppendMenuW(menu, MF_STRING, CmdEditButton, (L"✎ Editar «" + label + L"»...").c_str());
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        } else if (slot >= 0) {
+            AppendMenuW(menu, MF_STRING, CmdAddButtonHere, L"+ Añadir botón aquí...");
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        }
+    }
+
     // Submenú de perfiles rápidos
     HMENU profileSubMenu = CreatePopupMenu();
     for (size_t i = 0; i < m_config.profiles.size(); ++i) {
@@ -1220,20 +1240,15 @@ void MainWindow::OnCommand(WORD cmdId) {
         case CmdReloadConfig:
             ReloadConfiguration();
             break;
-        case CmdOpenConfigEditor: {
-            AppConfig newConfig = m_config;
-            // M-03: liberar hotkeys mientras el editor está abierto (permite grabar atajos ya asignados)
-            m_hotkeyManager.UnregisterAll();
-            m_editorOpen = true; // M-18
-            bool saved = ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig);
-            m_editorOpen = false;
-            if (saved) {
-                ReloadConfiguration();
-            } else {
-                RegisterHotkeys();
-            }
+        case CmdOpenConfigEditor:
+            OpenConfigEditor(0, -1, false);
             break;
-        }
+        case CmdEditButton: // M-19
+            OpenConfigEditor(2, m_contextButtonIndex, false);
+            break;
+        case CmdAddButtonHere: // M-19
+            OpenConfigEditor(2, -1, true);
+            break;
         case CmdToggleTopMost:
             ToggleAlwaysOnTop();
             break;
@@ -1295,6 +1310,26 @@ void MainWindow::CheckConfigFileChanged() {
     }
     Logger::Instance().Info("config.json modificado externamente: recarga automatica.");
     ReloadConfiguration(true);
+}
+
+void MainWindow::OpenConfigEditor(int initialTab, int buttonIndex, bool addNewButton) {
+    AppConfig newConfig = m_config;
+    ConfigDialogOptions options;
+    options.initialTab = initialTab;
+    options.profileIndex = m_config.activeProfileIndex;
+    options.buttonIndex = buttonIndex;
+    options.addNewButton = addNewButton;
+
+    // M-03: liberar hotkeys mientras el editor está abierto (permite grabar atajos ya asignados)
+    m_hotkeyManager.UnregisterAll();
+    m_editorOpen = true; // M-18
+    bool saved = ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig, options);
+    m_editorOpen = false;
+    if (saved) {
+        ReloadConfiguration();
+    } else {
+        RegisterHotkeys();
+    }
 }
 
 void MainWindow::ReloadConfiguration(bool silent) {

@@ -128,7 +128,7 @@ src/
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | ✅ COMPLETADA | M-15 |
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | ✅ COMPLETADA | M-03, M-04 |
 | M-18 | Recarga Automática de config.json | 🟡 Media | ✅ COMPLETADA | — |
-| M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | 🔲 PENDIENTE | M-01 |
+| M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | ✅ COMPLETADA | M-01 |
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
@@ -1309,7 +1309,18 @@ Clic derecho sobre un botón → **"Editar «Etiqueta»..."** abre el Editor Vis
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/ConfigDialog.h` (`struct ConfigDialogOptions`: pestaña inicial, perfil, botón, crear botón nuevo; parámetro opcional en `Show()`)  
+> - `src/ui/ConfigDialog.cpp` (preselección al abrir; foco en "Etiqueta"; `MakeNewButton()` compartido con "+ Añadir")  
+> - `src/ui/MainWindow.h/.cpp` (`CmdEditButton = 2012`, `CmdAddButtonHere = 2013`, `m_contextButtonIndex`, `OpenConfigEditor()`; el menú contextual añade "✎ Editar «Etiqueta»..." o "+ Añadir botón aquí..." según lo que haya bajo el cursor)  
+>
+> **Notas:**  
+> - El hit-test del clic derecho usa coordenadas lógicas (M-14) y la capacidad completa de la rejilla, para distinguir botones de huecos vacíos.
+> - Corrección incluida: el botón nuevo usaba `notepad.exe` relativo (se resolvía contra la carpeta de la app y salía inválido); ahora usa `%WINDIR%\System32\notepad.exe`.
+> - Verificado con clic derecho simulado + teclado: sobre "Limpiar Temp" el editor se abre en la pestaña Botones con ese botón seleccionado; sobre un hueco vacío se crea y selecciona "Nuevo Botón".
 
 ---
 

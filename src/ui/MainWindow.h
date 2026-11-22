@@ -156,11 +156,15 @@ private:
         CmdShowFromTray = 2008,
         CmdHideToTray = 2009,
         CmdExportProfile = 2010, // M-06
-        CmdImportProfile = 2011  // M-06
+        CmdImportProfile = 2011, // M-06
+        CmdEditButton = 2012,    // M-19
+        CmdAddButtonHere = 2013  // M-19
     };
 
     // M-06
     void ExportActiveProfile();
+    void OpenConfigEditor(int initialTab, int buttonIndex, bool addNewButton); // M-19
+    int m_contextButtonIndex = -1; // M-19: botón bajo el cursor al abrir el menú contextual
     void ImportProfile();
 
     // M-07: Auto-inicio (HKCU\Software\Microsoft\Windows\CurrentVersion\Run)

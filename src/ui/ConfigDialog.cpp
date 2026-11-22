@@ -110,6 +110,7 @@ struct DialogState {
 
     AppConfig editConfig;
     int currentTab = 0;
+    int initialTab = 0; // M-19
     int selectedProfile = 0;
     int selectedButton = -1;
     bool saved = false;
@@ -223,6 +224,17 @@ std::wstring BrowseForFolder(HWND parent, const wchar_t* title) {
         CoTaskMemFree(pidl);
     }
     return L"";
+}
+
+// Botón por defecto al pulsar "+ Añadir" (o "Añadir botón aquí" desde el panel, M-19)
+ButtonItem MakeNewButton() {
+    ButtonItem btn;
+    btn.id = "btn_" + std::to_string(GetTickCount64() % 100000);
+    btn.label = L"Nuevo Botón";
+    btn.action.type = ActionType::Exec;
+    btn.action.path = L"%WINDIR%\\System32\\notepad.exe"; // ruta válida en cualquier equipo (M-10)
+    btn.action.hidden = false;
+    return btn;
 }
 
 void SetControlFont(HWND hWnd, HFONT hFont) {
@@ -967,8 +979,13 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             HWND hBtnCancel = CreateWindowExW(0, L"BUTTON", L"Cancelar", WS_CHILD | WS_VISIBLE, 610, 505, 90, 30, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CANCEL), cs->hInstance, nullptr);
             SetControlFont(hBtnCancel, pState->hFontNormal);
 
-            // Mostrar la pestaña inicial (0: Apariencia)
-            SwitchTab(*pState, 0);
+            // Mostrar la pestaña inicial (M-19: puede abrirse directamente en Botones)
+            SendMessageW(pState->hTab, TCM_SETCURSEL, pState->initialTab, 0);
+            SwitchTab(*pState, pState->initialTab);
+            if (pState->initialTab == 2) {
+                SetFocus(pState->hEditBtnLabel);
+                SendMessageW(pState->hEditBtnLabel, EM_SETSEL, 0, -1);
+            }
             return 0;
         }
 
@@ -1128,12 +1145,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             } else if (cId == IDC_BTN_BTN_ADD) {
                 if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
                     SaveCurrentButtonDetail(*pState);
-                    ButtonItem btn;
-                    btn.id = "btn_" + std::to_string(GetTickCount64() % 100000);
-                    btn.label = L"Nuevo Botón";
-                    btn.action.type = ActionType::Exec;
-                    btn.action.path = L"notepad.exe";
-                    btn.action.hidden = false;
+                    ButtonItem btn = MakeNewButton();
                     auto& prof = pState->editConfig.profiles[pState->selectedProfile];
                     prof.buttons.push_back(std::move(btn));
                     pState->selectedButton = static_cast<int>(prof.buttons.size()) - 1;
@@ -1259,7 +1271,8 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 } // namespace
 
 bool ConfigDialog::Show(HWND parentHwnd, const std::wstring& configFilePath,
-                        const std::wstring& baseDir, AppConfig& outConfig) {
+                        const std::wstring& baseDir, AppConfig& outConfig,
+                        const ConfigDialogOptions& options) {
     INITCOMMONCONTROLSEX icex{};
     icex.dwSize = sizeof(icex);
     icex.dwICC = ICC_TAB_CLASSES | ICC_BAR_CLASSES;
@@ -1271,6 +1284,21 @@ bool ConfigDialog::Show(HWND parentHwnd, const std::wstring& configFilePath,
     state.baseDir = baseDir;
     state.editConfig = outConfig; // Clonar configuración
     state.selectedProfile = outConfig.activeProfileIndex;
+
+    // M-19: preselección de pestaña / perfil / botón
+    state.initialTab = std::clamp(options.initialTab, 0, 2);
+    if (options.profileIndex >= 0 && options.profileIndex < static_cast<int>(state.editConfig.profiles.size())) {
+        state.selectedProfile = options.profileIndex;
+    }
+    if (state.selectedProfile >= 0 && state.selectedProfile < static_cast<int>(state.editConfig.profiles.size())) {
+        auto& prof = state.editConfig.profiles[state.selectedProfile];
+        if (options.addNewButton) {
+            prof.buttons.push_back(MakeNewButton());
+            state.selectedButton = static_cast<int>(prof.buttons.size()) - 1;
+        } else if (options.buttonIndex >= 0 && options.buttonIndex < static_cast<int>(prof.buttons.size())) {
+            state.selectedButton = options.buttonIndex;
+        }
+    }
 
     const wchar_t* className = L"StreamDeckConfigEditorClass";
     WNDCLASSEXW wc{};
