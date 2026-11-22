@@ -43,6 +43,7 @@ private:
     void SaveWindowState();
     void UpdateBackdropEffect();
     void RegisterHotkeys();   // M-03
+    void ApplyToggleStates(); // M-05: aplica settings.toggleStates (o defaultState) a los conmutadores
 
     // M-02: Drag & Drop
     void StartDrag(int index);

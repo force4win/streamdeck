@@ -80,6 +80,10 @@ enum ControlIds : int {
     IDC_EDIT_BTN_HOTKEY,
     IDC_BTN_REC_HOTKEY,
     IDC_BTN_CLEAR_HOTKEY,
+    IDC_LABEL_BTN_OFFPATH,
+    IDC_EDIT_BTN_OFFPATH,
+    IDC_BTN_BROWSE_OFFPATH,
+    IDC_CHECK_BTN_DEFAULTON,
 
     // Bottom Bar
     IDC_BTN_PREVIEW = 400,
@@ -149,6 +153,12 @@ struct DialogState {
     HWND hBtnRecHotkey = nullptr;
     bool recordingHotkey = false;
     std::wstring hotkeyBeforeRecording;
+
+    // M-05: campos de conmutador
+    HWND hLabelBtnOffPath = nullptr;
+    HWND hEditBtnOffPath = nullptr;
+    HWND hBtnBrowseOffPath = nullptr;
+    HWND hCheckBtnDefaultOn = nullptr;
 
     // Status label
     HWND hLabelStatus = nullptr;
@@ -361,6 +371,57 @@ LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
     return DefSubclassProc(hWnd, uMsg, wParam, lParam);
 }
 
+// =========================
+// M-05: Conmutadores
+// =========================
+constexpr int kActionTypeToggleIndex = 3;
+
+void UpdateActionTypeFields(DialogState& state, int typeIndex) {
+    bool isToggle = (typeIndex == kActionTypeToggleIndex);
+    if (typeIndex == 2) {
+        SetWindowTextW(state.hLabelBtnPath, L"Destino (URL/Carpeta):");
+    } else if (isToggle) {
+        SetWindowTextW(state.hLabelBtnPath, L"Acción ON (programa, script, URL o carpeta):");
+    } else {
+        SetWindowTextW(state.hLabelBtnPath, L"Ruta ejecutable / script:");
+    }
+    EnableWindow(state.hLabelBtnOffPath, isToggle);
+    EnableWindow(state.hEditBtnOffPath, isToggle);
+    EnableWindow(state.hBtnBrowseOffPath, isToggle);
+    EnableWindow(state.hCheckBtnDefaultOn, isToggle);
+}
+
+// Deduce el tipo de sub-acción a partir del texto introducido (exe -> exec, bat/cmd -> batch, URL/carpeta/otros -> open)
+ButtonAction InferSimpleAction(const std::wstring& text) {
+    ButtonAction a;
+    std::wstring lower = text;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+    auto endsWith = [&](const wchar_t* ext) {
+        size_t n = wcslen(ext);
+        return lower.size() >= n && lower.compare(lower.size() - n, n, ext) == 0;
+    };
+
+    if (text.empty()) {
+        a.type = ActionType::Exec; // quedará marcado como inválido por la validación
+    } else if (utils::IsUrlOrUri(text)) {
+        a.type = ActionType::Open;
+    } else if (endsWith(L".bat") || endsWith(L".cmd")) {
+        a.type = ActionType::Batch;
+    } else if (endsWith(L".exe") || endsWith(L".com")) {
+        a.type = ActionType::Exec;
+    } else {
+        a.type = ActionType::Open; // carpeta, documento o protocolo
+    }
+
+    if (a.type == ActionType::Open) a.target = text;
+    else a.path = text;
+    return a;
+}
+
+std::wstring SimpleActionText(const ButtonAction& a) {
+    return a.type == ActionType::Open ? a.target : a.path;
+}
+
 void SaveCurrentButtonDetail(DialogState& state) {
     StopHotkeyRecording(state, true);
     if (state.selectedProfile < 0 || state.selectedProfile >= static_cast<int>(state.editConfig.profiles.size())) return;
@@ -391,15 +452,33 @@ void SaveCurrentButtonDetail(DialogState& state) {
         btn.action.type = ActionType::Batch;
         btn.action.path = pathOrTarget;
         btn.action.target.clear();
-    } else { // Open
+    } else if (selType == 2) { // Open
         btn.action.type = ActionType::Open;
         btn.action.target = pathOrTarget;
         btn.action.path.clear();
+    } else { // M-05: Toggle
+        btn.action = ButtonAction{};
+        btn.action.type = ActionType::Toggle;
+        btn.toggleAction.onAction = InferSimpleAction(pathOrTarget);
+        btn.toggleAction.offAction = InferSimpleAction(GetWindowTextString(state.hEditBtnOffPath));
+        btn.toggleAction.defaultOn = (SendMessageW(state.hCheckBtnDefaultOn, BM_GETCHECK, 0, 0) == BST_CHECKED);
     }
 
-    btn.action.args = GetWindowTextString(state.hEditBtnArgs);
-    btn.action.workDir = GetWindowTextString(state.hEditBtnWorkDir);
-    btn.action.hidden = (SendMessageW(state.hCheckBtnHidden, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    std::wstring args = GetWindowTextString(state.hEditBtnArgs);
+    std::wstring workDir = GetWindowTextString(state.hEditBtnWorkDir);
+    bool hidden = (SendMessageW(state.hCheckBtnHidden, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    if (btn.action.type == ActionType::Toggle) {
+        // En el editor visual, argumentos / carpeta / ocultar se comparten entre ON y OFF
+        for (ButtonAction* sub : { &btn.toggleAction.onAction, &btn.toggleAction.offAction }) {
+            sub->args = args;
+            sub->workDir = workDir;
+            sub->hidden = hidden;
+        }
+    } else {
+        btn.action.args = args;
+        btn.action.workDir = workDir;
+        btn.action.hidden = hidden;
+    }
 
     // M-03: Hotkey (normalizado; vacío si no es válido)
     btn.hotkey = HotkeyManager::Normalize(GetWindowTextString(state.hEditBtnHotkey));
@@ -417,6 +496,7 @@ void RefreshButtonsList(DialogState& state) {
         std::wstring typeStr = L"[exec]";
         if (btn.action.type == ActionType::Batch) typeStr = L"[batch]";
         else if (btn.action.type == ActionType::Open) typeStr = L"[open]";
+        else if (btn.action.type == ActionType::Toggle) typeStr = L"[toggle]";
 
         std::wstring itemStr = std::to_wstring(i + 1) + L". " + typeStr + L" " +
                                (btn.label.empty() ? L"(Sin título)" : btn.label);
@@ -451,20 +531,25 @@ void RefreshButtonsList(DialogState& state) {
         int typeIndex = 0;
         if (btn.action.type == ActionType::Batch) typeIndex = 1;
         else if (btn.action.type == ActionType::Open) typeIndex = 2;
+        else if (btn.action.type == ActionType::Toggle) typeIndex = kActionTypeToggleIndex;
         SendMessageW(state.hComboBtnActionType, CB_SETCURSEL, typeIndex, 0);
+        UpdateActionTypeFields(state, typeIndex);
 
-        // Path or Target
-        if (typeIndex == 2) {
-            SetWindowTextW(state.hLabelBtnPath, L"Destino (URL/Carpeta):");
-            SetWindowTextW(state.hEditBtnPath, btn.action.target.c_str());
+        // Path or Target (en conmutadores: acción ON / OFF)
+        const bool isToggle = (typeIndex == kActionTypeToggleIndex);
+        const ButtonAction& mainAction = isToggle ? btn.toggleAction.onAction : btn.action;
+        if (isToggle) {
+            SetWindowTextW(state.hEditBtnPath, SimpleActionText(btn.toggleAction.onAction).c_str());
+            SetWindowTextW(state.hEditBtnOffPath, SimpleActionText(btn.toggleAction.offAction).c_str());
         } else {
-            SetWindowTextW(state.hLabelBtnPath, L"Ruta ejecutable / script:");
-            SetWindowTextW(state.hEditBtnPath, btn.action.path.c_str());
+            SetWindowTextW(state.hEditBtnPath, (typeIndex == 2 ? btn.action.target : btn.action.path).c_str());
+            SetWindowTextW(state.hEditBtnOffPath, L"");
         }
+        SendMessageW(state.hCheckBtnDefaultOn, BM_SETCHECK, (isToggle && btn.toggleAction.defaultOn) ? BST_CHECKED : BST_UNCHECKED, 0);
 
-        SetWindowTextW(state.hEditBtnArgs, btn.action.args.c_str());
-        SetWindowTextW(state.hEditBtnWorkDir, btn.action.workDir.c_str());
-        SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, btn.action.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
+        SetWindowTextW(state.hEditBtnArgs, mainAction.args.c_str());
+        SetWindowTextW(state.hEditBtnWorkDir, mainAction.workDir.c_str());
+        SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, mainAction.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
         SetWindowTextW(state.hEditBtnHotkey, btn.hotkey.c_str());
     } else {
         SetWindowTextW(state.hEditBtnLabel, L"");
@@ -479,6 +564,9 @@ void RefreshButtonsList(DialogState& state) {
         SetWindowTextW(state.hEditBtnWorkDir, L"");
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowTextW(state.hEditBtnHotkey, L"");
+        SetWindowTextW(state.hEditBtnOffPath, L"");
+        SendMessageW(state.hCheckBtnDefaultOn, BM_SETCHECK, BST_UNCHECKED, 0);
+        UpdateActionTypeFields(state, 0);
     }
 }
 
@@ -705,6 +793,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Ejecutar Programa (exec)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Script por Lotes (batch)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abrir URL / Carpeta (open)"));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Conmutador On/Off (toggle)"));
 
             by += 30;
             pState->hLabelBtnPath = AddTab2(CreateWindowExW(0, L"STATIC", L"Ruta ejecutable:", WS_CHILD, 345, by, 330, 16, hWnd, nullptr, cs->hInstance, nullptr));
@@ -731,6 +820,15 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             SetWindowSubclass(pState->hEditBtnHotkey, HotkeyEditSubclassProc, 1, reinterpret_cast<DWORD_PTR>(pState));
             pState->hBtnRecHotkey = AddTab2(CreateWindowExW(0, L"BUTTON", L"Grabar", WS_CHILD, 570, by, 58, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_REC_HOTKEY), cs->hInstance, nullptr));
             AddTab2(CreateWindowExW(0, L"BUTTON", L"Quitar", WS_CHILD, 632, by, 53, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CLEAR_HOTKEY), cs->hInstance, nullptr));
+
+            // M-05: Acción OFF y estado inicial (solo conmutadores)
+            by += 28;
+            pState->hLabelBtnOffPath = AddTab2(CreateWindowExW(0, L"STATIC", L"Acción OFF:", WS_CHILD, 345, by + 3, 110, 18, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_BTN_OFFPATH), cs->hInstance, nullptr));
+            pState->hEditBtnOffPath = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL, 460, by, 140, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_OFFPATH), cs->hInstance, nullptr));
+            pState->hBtnBrowseOffPath = AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_OFFPATH), cs->hInstance, nullptr));
+
+            by += 28;
+            pState->hCheckBtnDefaultOn = AddTab2(CreateWindowExW(0, L"BUTTON", L"Estado inicial: encendido (ON)", WS_CHILD | BS_AUTOCHECKBOX, 345, by, 300, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_DEFAULTON), cs->hInstance, nullptr));
 
             RefreshButtonsList(*pState);
 
@@ -863,11 +961,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                 RefreshButtonsList(*pState);
             } else if (cId == IDC_COMBO_BTN_ACTIONTYPE && code == CBN_SELCHANGE) {
                 int sel = static_cast<int>(SendMessageW(pState->hComboBtnActionType, CB_GETCURSEL, 0, 0));
-                if (sel == 2) {
-                    SetWindowTextW(pState->hLabelBtnPath, L"Destino (URL/Carpeta):");
-                } else {
-                    SetWindowTextW(pState->hLabelBtnPath, L"Ruta ejecutable / script:");
-                }
+                UpdateActionTypeFields(*pState, sel);
             } else if (cId == IDC_BTN_BTN_ADD) {
                 if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
                     SaveCurrentButtonDetail(*pState);
@@ -943,6 +1037,11 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     if (!file.empty()) {
                         SetWindowTextW(pState->hEditBtnPath, file.c_str());
                     }
+                }
+            } else if (cId == IDC_BTN_BROWSE_OFFPATH) {
+                std::wstring file = BrowseForFile(hWnd, L"Ejecutables o Scripts (*.exe;*.bat;*.cmd)\0*.exe;*.bat;*.cmd\0Todos los archivos (*.*)\0*.*\0", L"Seleccionar Acción OFF");
+                if (!file.empty()) {
+                    SetWindowTextW(pState->hEditBtnOffPath, file.c_str());
                 }
             } else if (cId == IDC_BTN_REC_HOTKEY) {
                 StartHotkeyRecording(*pState);

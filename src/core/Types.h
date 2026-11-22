@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <map>
 
 namespace sd {
 
@@ -10,6 +11,7 @@ enum class ActionType {
     Exec,
     Batch,
     Open,
+    Toggle, // M-05: conmutador con onAction / offAction
     Invalid
 };
 
@@ -30,6 +32,13 @@ struct ButtonAction {
     bool hidden = true;
 };
 
+// M-05: acción conmutadora. Las sub-acciones solo pueden ser exec, batch u open.
+struct ToggleAction {
+    ButtonAction onAction;
+    ButtonAction offAction;
+    bool defaultOn = false;
+};
+
 struct ButtonItem {
     std::string id;
     std::wstring label;
@@ -38,9 +47,11 @@ struct ButtonItem {
     std::wstring badge;
     std::wstring accentColor; // "blue", "emerald", "amber", "rose", "cyan", "purple", "orange"
     std::wstring hotkey;      // M-03: atajo global, ej. L"Ctrl+Alt+T" (vacío = sin hotkey)
-    ButtonAction action;
+    ButtonAction action;          // action.type == Toggle -> usar toggleAction
+    ToggleAction toggleAction;    // M-05
 
     // Runtime state
+    bool toggleState = false;     // M-05: true = ON (persistido en settings.json -> toggleStates)
     ButtonState state = ButtonState::Idle;
     bool isValid = true;
     std::wstring validationError;
@@ -97,6 +108,7 @@ struct WindowSettings {
     int y = -1;
     bool alwaysOnTop = true;
     int activeProfile = 0;
+    std::map<std::string, bool> toggleStates; // M-05: id de botón -> estado ON/OFF
 };
 
 } // namespace sd

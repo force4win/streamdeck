@@ -103,7 +103,7 @@ src/
 | M-02 | Drag & Drop para Reordenar Botones | 🟡 Media | ✅ COMPLETADA | — |
 | M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | ✅ COMPLETADA | — |
 | M-04 | Icono en System Tray con Minimización | 🟡 Media | ✅ COMPLETADA | — |
-| M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | ✅ COMPLETADA | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | 🔲 PENDIENTE | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | 🔲 PENDIENTE | M-04 |
 
@@ -593,11 +593,25 @@ Configuración JSON:
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`ActionType::Toggle`, struct `ToggleAction { onAction, offAction, defaultOn }`, `ButtonItem::toggleAction` y `ButtonItem::toggleState`, `WindowSettings::toggleStates`)  
+> - `src/core/ConfigLoader.cpp` (helpers `ParseActionType`, `ParseSimpleAction` y `ValidateSimpleAction`; parseo de `"toggle"` con `onAction`/`offAction`/`defaultState`; validación de ambas sub-acciones con prefijo `onAction:`/`offAction:` en el error)  
+> - `src/core/ConfigWriter.cpp` (helper `SerializeSimpleAction`; serialización del toggle con sus sub-acciones y `defaultState`)  
+> - `src/core/SettingsManager.cpp` (lectura/escritura de `"toggleStates": {"btn-id": bool}` en `settings.json`)  
+> - `src/ui/MainWindow.h/.cpp` (`ApplyToggleStates()` en `Initialize` y `ReloadConfiguration`; `TriggerButton()` alterna, ejecuta `onAction`/`offAction` y persiste el estado solo si la acción tuvo éxito)  
+> - `src/ui/GridEngine.cpp` (LED inferior izquierdo verde brillante / rojo apagado, badge automático `ON`/`OFF`, borde de acento con resplandor en ON, colores atenuados en OFF, acento por defecto ámbar y glifo de interruptor como fallback; el icono de .exe se extrae de `onAction`)  
+> - `src/ui/ConfigDialog.cpp` (4º tipo "Conmutador On/Off (toggle)" con campos "Acción ON", "Acción OFF" + Examinar y checkbox "Estado inicial: encendido")  
+> - `assets/config.json` (botón de ejemplo "Modo Foco" en el perfil Sistema & Tools)  
+> 
+> **Notas:**  
+> - Si la sub-acción falla, el botón pasa a estado `Error` y `toggleState` no cambia.
+> - Las sub-acciones de un toggle solo pueden ser `exec`, `batch` u `open` (un toggle anidado se marca como inválido).
+> - La clave de `toggleStates` es el `id` del botón (según la especificación); si no hay valor guardado se usa `defaultState`.
+> - En el Editor Visual el tipo de cada sub-acción se deduce del texto (`.exe/.com` → exec, `.bat/.cmd` → batch, URL/carpeta/otro → open) y los campos Argumentos / Carpeta de trabajo / Ocultar se comparten entre ON y OFF. Para sub-acciones con argumentos distintos, editar `config.json` a mano.
+> - Verificado con un test de ida y vuelta Loader → Writer → Loader (JSON idéntico).
 
 ---
 

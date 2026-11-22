@@ -50,6 +50,9 @@ bool MainWindow::Initialize() {
         m_settings.activeProfile = 0;
     }
 
+    // M-05: restaurar estados ON/OFF de los conmutadores
+    ApplyToggleStates();
+
     const wchar_t* className = kWindowClassName;
 
     // M-04: icono de la aplicación (recurso IDI_TRAYICON)
@@ -717,7 +720,21 @@ void MainWindow::TriggerButton(int index) {
     std::wstring errorMsg;
     bool ok = false;
 
-    if (btn.isValid) {
+    if (btn.isValid && btn.action.type == ActionType::Toggle) {
+        // M-05: alternar estado y ejecutar la sub-acción correspondiente.
+        // Si la acción falla, el estado ON/OFF no cambia.
+        bool nextState = !btn.toggleState;
+        const ButtonAction& subAction = nextState ? btn.toggleAction.onAction : btn.toggleAction.offAction;
+        m_statusMessage = L"Ejecutando: " + btn.label + (nextState ? L" → ON" : L" → OFF");
+        ok = ProcessLauncher::Execute(subAction, m_baseDir, errorMsg);
+        if (ok) {
+            btn.toggleState = nextState;
+            if (!btn.id.empty()) {
+                m_settings.toggleStates[btn.id] = nextState;
+                SaveWindowState();
+            }
+        }
+    } else if (btn.isValid) {
         m_statusMessage = L"Ejecutando: " + btn.label;
         ok = ProcessLauncher::Execute(btn.action, m_baseDir, errorMsg);
     } else {
@@ -735,6 +752,16 @@ void MainWindow::TriggerButton(int index) {
     SetTimer(m_hwnd, kFeedbackTimerId, static_cast<UINT>(kFeedbackTickMs), nullptr);
     SetTimer(m_hwnd, kAnimTimerId, static_cast<UINT>(kAnimTickMs), nullptr);
     InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::ApplyToggleStates() {
+    for (auto& prof : m_config.profiles) {
+        for (auto& btn : prof.buttons) {
+            if (btn.action.type != ActionType::Toggle) continue;
+            auto it = m_settings.toggleStates.find(btn.id);
+            btn.toggleState = (it != m_settings.toggleStates.end()) ? it->second : btn.toggleAction.defaultOn;
+        }
+    }
 }
 
 void MainWindow::SelectProfile(int profileIndex) {
@@ -910,6 +937,7 @@ void MainWindow::ReloadConfiguration() {
     if (!m_config.profiles.empty()) {
         m_config.activeProfileIndex = std::clamp(previousProfile, 0, static_cast<int>(m_config.profiles.size()) - 1);
     }
+    ApplyToggleStates(); // M-05
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
     m_hoveredProfileIndex = -1;

@@ -133,6 +133,25 @@
             "workDir": "",
             "hidden": false
           }
+        },
+        {
+          "id": "focus-toggle",
+          "label": "Modo Foco",
+          "subLabel": "Asistente concentración",
+          "icon": "🎯",
+          "accent": "emerald",
+          "action": {
+            "type": "toggle",
+            "onAction": {
+              "type": "open",
+              "target": "ms-settings:quiethours"
+            },
+            "offAction": {
+              "type": "open",
+              "target": "ms-settings:notifications"
+            },
+            "defaultState": "off"
+          }
         }
       ]
     }

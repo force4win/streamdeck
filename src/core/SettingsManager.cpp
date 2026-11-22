@@ -22,6 +22,16 @@ bool SettingsManager::Load(const std::wstring& filePath, WindowSettings& outSett
         outSettings.alwaysOnTop = j.value("alwaysOnTop", true);
         outSettings.activeProfile = j.value("activeProfile", 0);
 
+        // M-05: estados de botones conmutadores
+        outSettings.toggleStates.clear();
+        if (j.contains("toggleStates") && j["toggleStates"].is_object()) {
+            for (auto it = j["toggleStates"].begin(); it != j["toggleStates"].end(); ++it) {
+                if (it.value().is_boolean()) {
+                    outSettings.toggleStates[it.key()] = it.value().get<bool>();
+                }
+            }
+        }
+
         // Ensure saved coordinates are within current virtual desktop bounds
         int vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
         int vTop = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -47,6 +57,13 @@ bool SettingsManager::Save(const std::wstring& filePath, const WindowSettings& s
         {"alwaysOnTop", settings.alwaysOnTop},
         {"activeProfile", settings.activeProfile}
     };
+
+    // M-05: estados de botones conmutadores
+    json jt = json::object();
+    for (const auto& [id, on] : settings.toggleStates) {
+        jt[id] = on;
+    }
+    j["toggleStates"] = jt;
 
     std::ofstream file(filePath.c_str(), std::ios::trunc);
     if (!file.is_open()) {

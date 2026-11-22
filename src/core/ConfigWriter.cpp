@@ -10,6 +10,38 @@ namespace sd {
 
 namespace {
 
+json SerializeSimpleAction(const ButtonAction& action) {
+    json ja = json::object();
+    switch (action.type) {
+        case ActionType::Exec:
+            ja["type"] = "exec";
+            ja["path"] = utils::WideToUtf8(action.path);
+            break;
+        case ActionType::Batch:
+            ja["type"] = "batch";
+            ja["path"] = utils::WideToUtf8(action.path);
+            break;
+        case ActionType::Open:
+            ja["type"] = "open";
+            ja["target"] = utils::WideToUtf8(action.target);
+            break;
+        default:
+            ja["type"] = "invalid";
+            break;
+    }
+
+    if (!action.args.empty()) {
+        ja["args"] = utils::WideToUtf8(action.args);
+    }
+    if (!action.workDir.empty()) {
+        ja["workDir"] = utils::WideToUtf8(action.workDir);
+    }
+    if (!action.hidden) {
+        ja["hidden"] = false;
+    }
+    return ja;
+}
+
 json SerializeButtonItem(const ButtonItem& item) {
     json jb = json::object();
     jb["id"] = item.id;
@@ -31,36 +63,17 @@ json SerializeButtonItem(const ButtonItem& item) {
         jb["hotkey"] = utils::WideToUtf8(item.hotkey);
     }
 
-    json ja = json::object();
-    switch (item.action.type) {
-        case ActionType::Exec:
-            ja["type"] = "exec";
-            ja["path"] = utils::WideToUtf8(item.action.path);
-            break;
-        case ActionType::Batch:
-            ja["type"] = "batch";
-            ja["path"] = utils::WideToUtf8(item.action.path);
-            break;
-        case ActionType::Open:
-            ja["type"] = "open";
-            ja["target"] = utils::WideToUtf8(item.action.target);
-            break;
-        default:
-            ja["type"] = "invalid";
-            break;
+    if (item.action.type == ActionType::Toggle) {
+        // M-05: conmutador con sub-acciones
+        json ja = json::object();
+        ja["type"] = "toggle";
+        ja["onAction"] = SerializeSimpleAction(item.toggleAction.onAction);
+        ja["offAction"] = SerializeSimpleAction(item.toggleAction.offAction);
+        ja["defaultState"] = item.toggleAction.defaultOn ? "on" : "off";
+        jb["action"] = ja;
+    } else {
+        jb["action"] = SerializeSimpleAction(item.action);
     }
-
-    if (!item.action.args.empty()) {
-        ja["args"] = utils::WideToUtf8(item.action.args);
-    }
-    if (!item.action.workDir.empty()) {
-        ja["workDir"] = utils::WideToUtf8(item.action.workDir);
-    }
-    if (!item.action.hidden) {
-        ja["hidden"] = false;
-    }
-
-    jb["action"] = ja;
     return jb;
 }
 

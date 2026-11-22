@@ -11,6 +11,55 @@ namespace sd {
 
 namespace {
 
+ActionType ParseActionType(const std::string& typeStr) {
+    if (typeStr == "exec") return ActionType::Exec;
+    if (typeStr == "batch") return ActionType::Batch;
+    if (typeStr == "open") return ActionType::Open;
+    if (typeStr == "toggle") return ActionType::Toggle;
+    return ActionType::Invalid;
+}
+
+// Parsea una acción simple (exec / batch / open). Las sub-acciones de un toggle no pueden ser toggle.
+ButtonAction ParseSimpleAction(const json& ja) {
+    ButtonAction action;
+    if (!ja.is_object()) return action;
+
+    action.type = ParseActionType(ja.value("type", ""));
+    if (action.type == ActionType::Toggle) action.type = ActionType::Invalid;
+
+    action.path = utils::Utf8ToWide(ja.value("path", ""));
+    action.target = utils::Utf8ToWide(ja.value("target", ""));
+    action.args = utils::Utf8ToWide(ja.value("args", ""));
+    action.workDir = utils::Utf8ToWide(ja.value("workDir", ""));
+    action.hidden = ja.value("hidden", true);
+    return action;
+}
+
+// Valida una acción simple. Devuelve false y rellena outError si no es válida.
+bool ValidateSimpleAction(const std::wstring& baseDir, const ButtonAction& action, std::wstring& outError) {
+    if (action.type == ActionType::Invalid || action.type == ActionType::Toggle) {
+        outError = L"Tipo de accion no valido (use exec, batch u open)";
+        return false;
+    }
+    if (action.type == ActionType::Exec || action.type == ActionType::Batch) {
+        if (action.path.empty()) {
+            outError = L"Ruta vacia en accion exec/batch";
+            return false;
+        }
+        std::wstring resolved = utils::ResolvePath(baseDir, action.path);
+        if (!utils::FileOrDirExists(resolved)) {
+            outError = L"Archivo no encontrado: " + resolved;
+            return false;
+        }
+    } else if (action.type == ActionType::Open) {
+        if (action.target.empty()) {
+            outError = L"Target vacio en accion open";
+            return false;
+        }
+    }
+    return true;
+}
+
 ButtonItem ParseButtonItem(const json& jb) {
     ButtonItem item;
     if (!jb.is_object()) return item;
@@ -25,17 +74,17 @@ ButtonItem ParseButtonItem(const json& jb) {
 
     if (jb.contains("action") && jb["action"].is_object()) {
         const auto& ja = jb["action"];
-        std::string typeStr = ja.value("type", "");
-        if (typeStr == "exec") item.action.type = ActionType::Exec;
-        else if (typeStr == "batch") item.action.type = ActionType::Batch;
-        else if (typeStr == "open") item.action.type = ActionType::Open;
-        else item.action.type = ActionType::Invalid;
-
-        item.action.path = utils::Utf8ToWide(ja.value("path", ""));
-        item.action.target = utils::Utf8ToWide(ja.value("target", ""));
-        item.action.args = utils::Utf8ToWide(ja.value("args", ""));
-        item.action.workDir = utils::Utf8ToWide(ja.value("workDir", ""));
-        item.action.hidden = ja.value("hidden", true);
+        if (ParseActionType(ja.value("type", "")) == ActionType::Toggle) {
+            // M-05: botón conmutador
+            item.action = ButtonAction{};
+            item.action.type = ActionType::Toggle;
+            if (ja.contains("onAction")) item.toggleAction.onAction = ParseSimpleAction(ja["onAction"]);
+            if (ja.contains("offAction")) item.toggleAction.offAction = ParseSimpleAction(ja["offAction"]);
+            item.toggleAction.defaultOn = (ja.value("defaultState", "off") == "on");
+            item.toggleState = item.toggleAction.defaultOn;
+        } else {
+            item.action = ParseSimpleAction(ja);
+        }
     } else {
         item.action.type = ActionType::Invalid;
     }
@@ -142,25 +191,19 @@ void ConfigLoader::ValidateButtons(const std::wstring& baseDir, AppConfig& confi
             btn.state = ButtonState::Idle;
             btn.animationProgress = 0.0f;
 
-            if (btn.action.type == ActionType::Invalid) {
+            std::wstring err;
+            if (btn.action.type == ActionType::Toggle) {
+                // M-05: validar ambas sub-acciones
+                if (!ValidateSimpleAction(baseDir, btn.toggleAction.onAction, err)) {
+                    btn.isValid = false;
+                    btn.validationError = L"onAction: " + err;
+                } else if (!ValidateSimpleAction(baseDir, btn.toggleAction.offAction, err)) {
+                    btn.isValid = false;
+                    btn.validationError = L"offAction: " + err;
+                }
+            } else if (!ValidateSimpleAction(baseDir, btn.action, err)) {
                 btn.isValid = false;
-                btn.validationError = L"Tipo de accion no valido (use exec, batch u open)";
-            } else if (btn.action.type == ActionType::Exec || btn.action.type == ActionType::Batch) {
-                if (btn.action.path.empty()) {
-                    btn.isValid = false;
-                    btn.validationError = L"Ruta vacia en accion exec/batch";
-                } else {
-                    std::wstring resolved = utils::ResolvePath(baseDir, btn.action.path);
-                    if (!utils::FileOrDirExists(resolved)) {
-                        btn.isValid = false;
-                        btn.validationError = L"Archivo no encontrado: " + resolved;
-                    }
-                }
-            } else if (btn.action.type == ActionType::Open) {
-                if (btn.action.target.empty()) {
-                    btn.isValid = false;
-                    btn.validationError = L"Target vacio en accion open";
-                }
+                btn.validationError = err;
             }
         }
     }

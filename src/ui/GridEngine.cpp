@@ -130,6 +130,7 @@ Gdiplus::Color GridEngine::GetAccentColor(const std::wstring& accentName, Action
     // Color por defecto según el tipo de acción
     if (actionType == ActionType::Batch) return Gdiplus::Color(255, 16, 185, 129); // Emerald
     if (actionType == ActionType::Open) return Gdiplus::Color(255, 14, 165, 233);  // Sky Blue
+    if (actionType == ActionType::Toggle) return Gdiplus::Color(255, 245, 158, 11); // Amber (M-05)
     return Gdiplus::Color(255, 99, 102, 241);                                     // Indigo Exec
 }
 
@@ -150,6 +151,12 @@ void GridEngine::DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const 
         g.DrawRectangle(&pen, cx - r, cy - r * 0.5f, r * 2.0f, r * 1.25f);
         g.DrawLine(&pen, cx - r, cy - r * 0.5f, cx - r * 0.2f, cy - r * 0.8f);
         g.DrawLine(&pen, cx - r * 0.2f, cy - r * 0.8f, cx + r * 0.2f, cy - r * 0.5f);
+    } else if (type == ActionType::Toggle) {
+        // M-05: interruptor (píldora con perilla)
+        Gdiplus::RectF pill(cx - r, cy - r * 0.5f, r * 2.0f, r);
+        DrawRoundedRect(g, pill, r * 0.5f, nullptr, &pen);
+        Gdiplus::SolidBrush knob(color);
+        g.FillEllipse(&knob, cx + r * 0.1f, cy - r * 0.35f, r * 0.7f, r * 0.7f);
     } else {
         // Play / Exec triángulo
         Gdiplus::SolidBrush brush(color);
@@ -373,6 +380,24 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
                 break;
         }
 
+        // M-05: apariencia de conmutador (ON = borde de acento, OFF = tonos apagados)
+        bool isToggle = (btn.action.type == ActionType::Toggle);
+        if (isToggle && btn.state != ButtonState::Executing && btn.state != ButtonState::Error) {
+            if (btn.toggleState) {
+                if (btn.state == ButtonState::Idle) {
+                    borderColor = accent;
+                    borderWidth = 1.6f;
+                }
+            } else {
+                auto dim = [](const Gdiplus::Color& c) {
+                    return Gdiplus::Color(c.GetA(), static_cast<BYTE>(c.GetR() * 0.72f),
+                                          static_cast<BYTE>(c.GetG() * 0.72f), static_cast<BYTE>(c.GetB() * 0.72f));
+                };
+                colTop = dim(colTop);
+                colBottom = dim(colBottom);
+            }
+        }
+
         // M-02: Efectos visuales de arrastre
         bool isDragSource = (ctx.isDragging && i == ctx.dragSourceIndex);
         bool isDragTarget = (ctx.isDragging && i == ctx.dragTargetIndex && i != ctx.dragSourceIndex);
@@ -405,6 +430,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         if (isDragTarget) {
             btnPen.SetDashStyle(Gdiplus::DashStyleDash);
         }
+
+        // M-05: resplandor sutil alrededor del conmutador encendido
+        if (isToggle && btn.toggleState && !isDragSource) {
+            Gdiplus::RectF glowRect = shiftedRect;
+            glowRect.Inflate(1.5f, 1.5f);
+            Gdiplus::Pen glowPen(Gdiplus::Color(70, accent.GetR(), accent.GetG(), accent.GetB()), 4.0f);
+            DrawRoundedRect(g, glowRect, 15.5f, nullptr, &glowPen);
+        }
+
         DrawRoundedRect(g, shiftedRect, 14.0f, &btnGradient, &btnPen);
 
         // Bisel superior iluminado de 1px (efecto tecla táctil)
@@ -431,7 +465,9 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         // 3.1 Badge en esquina superior derecha
         // M-03: si el hotkey no pudo registrarse se muestra un badge de aviso "⚠"
-        std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK") : btn.badge;
+        // M-05: los conmutadores muestran automáticamente ON / OFF
+        std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
+                              : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF") : btn.badge);
         if (!badgeStr.empty()) {
             float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
             Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
@@ -441,6 +477,24 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
             Gdiplus::SolidBrush badgeText(Gdiplus::Color(240, 210, 220, 235));
             g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
+        }
+
+        // M-05: LED indicador en la esquina inferior izquierda
+        if (isToggle) {
+            float ledSize = 7.0f;
+            float ledX = shiftedRect.X + 9.0f;
+            float ledY = shiftedRect.Y + shiftedRect.Height - ledSize - 8.0f;
+            if (btn.toggleState) {
+                Gdiplus::SolidBrush ledGlow(Gdiplus::Color(90, 52, 211, 153));
+                g.FillEllipse(&ledGlow, ledX - 3.0f, ledY - 3.0f, ledSize + 6.0f, ledSize + 6.0f);
+                Gdiplus::SolidBrush ledOn(Gdiplus::Color(255, 52, 230, 160));
+                g.FillEllipse(&ledOn, ledX, ledY, ledSize, ledSize);
+            } else {
+                Gdiplus::SolidBrush ledOff(Gdiplus::Color(255, 110, 32, 40));
+                Gdiplus::Pen ledRing(Gdiplus::Color(120, 244, 63, 94), 0.8f);
+                g.FillEllipse(&ledOff, ledX, ledY, ledSize, ledSize);
+                g.DrawEllipse(&ledRing, ledX, ledY, ledSize, ledSize);
+            }
         }
 
         // 3.2 Icono (en el centro superior)
@@ -473,8 +527,10 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
 
             // Si no se encuentra icono por ruta y la accion es exec, intentar extraer icono del ejecutable
-            if (!bmp && btn.action.type == ActionType::Exec && !btn.action.path.empty()) {
-                std::wstring exeResolved = utils::ResolvePath(baseDir, btn.action.path);
+            // (en conmutadores se usa el ejecutable de onAction)
+            const ButtonAction& iconAction = isToggle ? btn.toggleAction.onAction : btn.action;
+            if (!bmp && iconAction.type == ActionType::Exec && !iconAction.path.empty()) {
+                std::wstring exeResolved = utils::ResolvePath(baseDir, iconAction.path);
                 bmp = iconCache.GetIcon(exeResolved);
             }
 
