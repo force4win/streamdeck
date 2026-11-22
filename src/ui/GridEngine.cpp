@@ -5,6 +5,193 @@
 
 namespace sd {
 
+namespace {
+
+// Paleta completa de un tema visual. Todos los colores de la interfaz salen de aquí,
+// salvo los semánticos (ejecutando = verde, error = rojo, acentos de botón).
+struct ThemePalette {
+    Gdiplus::Color bgTop, bgBottom, winBorder;
+    Gdiplus::Color headerBg, divider;
+    Gdiplus::Color pillFill, pillStroke, brandText, brandLed;
+    Gdiplus::Color primary;                       // pestaña activa, destino de arrastre
+    Gdiplus::Color tabActive, tabHover, tabIdle;
+    Gdiplus::Color tabBorderHover, tabBorderIdle;
+    Gdiplus::Color tabTextActive, tabTextHover, tabTextIdle;
+    Gdiplus::Color chromeFill, chromeFillHover;   // botones pin / cerrar
+    Gdiplus::Color btnTop, btnBottom, btnBorder;
+    Gdiplus::Color btnHoverTop, btnHoverBottom;
+    Gdiplus::Color btnPressTop, btnPressBottom;
+    Gdiplus::Color bevel;
+    Gdiplus::Color emptyFill, emptyStroke;
+    Gdiplus::Color badgeFill, badgeStroke, badgeText;
+    Gdiplus::Color labelText, subLabelText, mutedText;
+    Gdiplus::Color footerBg;
+    Gdiplus::Color ghostTop, ghostBottom;
+    float radius;      // radio de esquina de los botones
+    float winBorderW;  // grosor del borde de la ventana
+};
+
+ThemePalette MakeObsidian() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(250, 16, 19, 26);
+    p.bgBottom = Gdiplus::Color(250, 10, 12, 17);
+    p.winBorder = Gdiplus::Color(200, 48, 54, 70);
+    p.headerBg = Gdiplus::Color(160, 24, 28, 38);
+    p.divider = Gdiplus::Color(45, 255, 255, 255);
+    p.pillFill = Gdiplus::Color(180, 18, 21, 30);
+    p.pillStroke = Gdiplus::Color(80, 255, 255, 255);
+    p.brandText = Gdiplus::Color(255, 230, 235, 245);
+    p.brandLed = Gdiplus::Color(255, 52, 211, 153);
+    p.primary = Gdiplus::Color(255, 99, 102, 241);
+    p.tabActive = Gdiplus::Color(240, 48, 56, 76);
+    p.tabHover = Gdiplus::Color(160, 34, 40, 56);
+    p.tabIdle = Gdiplus::Color(100, 20, 24, 34);
+    p.tabBorderHover = Gdiplus::Color(120, 255, 255, 255);
+    p.tabBorderIdle = Gdiplus::Color(40, 255, 255, 255);
+    p.tabTextActive = Gdiplus::Color(255, 255, 255, 255);
+    p.tabTextHover = Gdiplus::Color(240, 220, 225, 235);
+    p.tabTextIdle = Gdiplus::Color(180, 160, 170, 185);
+    p.chromeFill = Gdiplus::Color(120, 24, 28, 38);
+    p.chromeFillHover = Gdiplus::Color(160, 48, 54, 72);
+    p.btnTop = Gdiplus::Color(255, 34, 40, 52);
+    p.btnBottom = Gdiplus::Color(255, 20, 24, 32);
+    p.btnBorder = Gdiplus::Color(100, 255, 255, 255);
+    p.btnHoverTop = Gdiplus::Color(255, 46, 54, 72);
+    p.btnHoverBottom = Gdiplus::Color(255, 28, 34, 46);
+    p.btnPressTop = Gdiplus::Color(255, 18, 22, 28);
+    p.btnPressBottom = Gdiplus::Color(255, 14, 16, 22);
+    p.bevel = Gdiplus::Color(65, 255, 255, 255);
+    p.emptyFill = Gdiplus::Color(80, 20, 24, 32);
+    p.emptyStroke = Gdiplus::Color(35, 255, 255, 255);
+    p.badgeFill = Gdiplus::Color(190, 10, 12, 18);
+    p.badgeStroke = Gdiplus::Color(80, 255, 255, 255);
+    p.badgeText = Gdiplus::Color(240, 210, 220, 235);
+    p.labelText = Gdiplus::Color(255, 240, 244, 252);
+    p.subLabelText = Gdiplus::Color(190, 150, 160, 175);
+    p.mutedText = Gdiplus::Color(200, 160, 170, 185);
+    p.footerBg = Gdiplus::Color(140, 14, 17, 24);
+    p.ghostTop = Gdiplus::Color(220, 48, 58, 78);
+    p.ghostBottom = Gdiplus::Color(220, 24, 30, 42);
+    p.radius = 14.0f;
+    p.winBorderW = 1.2f;
+    return p;
+}
+
+// Cyber Neon: negro azulado profundo, todo el cromado en cian neón con detalles magenta
+// y esquinas más rectas.
+ThemePalette MakeCyber() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(255, 4, 8, 20);
+    p.bgBottom = Gdiplus::Color(255, 10, 2, 24);
+    p.winBorder = Gdiplus::Color(255, 0, 229, 255);
+    p.headerBg = Gdiplus::Color(220, 0, 30, 48);
+    p.divider = Gdiplus::Color(160, 0, 229, 255);
+    p.pillFill = Gdiplus::Color(230, 2, 12, 24);
+    p.pillStroke = Gdiplus::Color(220, 0, 229, 255);
+    p.brandText = Gdiplus::Color(255, 0, 240, 255);
+    p.brandLed = Gdiplus::Color(255, 255, 0, 170);
+    p.primary = Gdiplus::Color(255, 255, 0, 170);
+    p.tabActive = Gdiplus::Color(240, 60, 0, 70);
+    p.tabHover = Gdiplus::Color(200, 0, 50, 70);
+    p.tabIdle = Gdiplus::Color(160, 2, 16, 30);
+    p.tabBorderHover = Gdiplus::Color(255, 0, 229, 255);
+    p.tabBorderIdle = Gdiplus::Color(110, 0, 229, 255);
+    p.tabTextActive = Gdiplus::Color(255, 255, 120, 220);
+    p.tabTextHover = Gdiplus::Color(255, 120, 245, 255);
+    p.tabTextIdle = Gdiplus::Color(220, 0, 190, 220);
+    p.chromeFill = Gdiplus::Color(200, 2, 16, 30);
+    p.chromeFillHover = Gdiplus::Color(230, 0, 60, 80);
+    p.btnTop = Gdiplus::Color(255, 6, 22, 40);
+    p.btnBottom = Gdiplus::Color(255, 4, 8, 20);
+    p.btnBorder = Gdiplus::Color(150, 0, 229, 255);
+    p.btnHoverTop = Gdiplus::Color(255, 0, 44, 66);
+    p.btnHoverBottom = Gdiplus::Color(255, 4, 16, 34);
+    p.btnPressTop = Gdiplus::Color(255, 2, 6, 14);
+    p.btnPressBottom = Gdiplus::Color(255, 0, 4, 10);
+    p.bevel = Gdiplus::Color(150, 0, 229, 255);
+    p.emptyFill = Gdiplus::Color(120, 2, 10, 20);
+    p.emptyStroke = Gdiplus::Color(70, 0, 229, 255);
+    p.badgeFill = Gdiplus::Color(230, 40, 0, 50);
+    p.badgeStroke = Gdiplus::Color(255, 255, 0, 170);
+    p.badgeText = Gdiplus::Color(255, 255, 150, 230);
+    p.labelText = Gdiplus::Color(255, 200, 250, 255);
+    p.subLabelText = Gdiplus::Color(230, 0, 200, 230);
+    p.mutedText = Gdiplus::Color(230, 0, 210, 240);
+    p.footerBg = Gdiplus::Color(220, 0, 22, 38);
+    p.ghostTop = Gdiplus::Color(230, 0, 50, 76);
+    p.ghostBottom = Gdiplus::Color(230, 10, 4, 30);
+    p.radius = 5.0f;
+    p.winBorderW = 1.6f;
+    return p;
+}
+
+// Titanium Dark: gris metálico claro con reflejos plateados y acento acero.
+ThemePalette MakeTitanium() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(255, 74, 79, 88);
+    p.bgBottom = Gdiplus::Color(255, 44, 47, 54);
+    p.winBorder = Gdiplus::Color(255, 160, 168, 180);
+    p.headerBg = Gdiplus::Color(235, 96, 102, 113);
+    p.divider = Gdiplus::Color(150, 200, 206, 216);
+    p.pillFill = Gdiplus::Color(230, 62, 66, 74);
+    p.pillStroke = Gdiplus::Color(200, 190, 198, 210);
+    p.brandText = Gdiplus::Color(255, 245, 247, 250);
+    p.brandLed = Gdiplus::Color(255, 96, 165, 250);
+    p.primary = Gdiplus::Color(255, 147, 197, 253);
+    p.tabActive = Gdiplus::Color(255, 140, 148, 160);
+    p.tabHover = Gdiplus::Color(230, 112, 119, 131);
+    p.tabIdle = Gdiplus::Color(200, 70, 75, 84);
+    p.tabBorderHover = Gdiplus::Color(220, 220, 226, 234);
+    p.tabBorderIdle = Gdiplus::Color(120, 170, 178, 190);
+    p.tabTextActive = Gdiplus::Color(255, 20, 24, 30);
+    p.tabTextHover = Gdiplus::Color(255, 250, 251, 253);
+    p.tabTextIdle = Gdiplus::Color(255, 215, 220, 228);
+    p.chromeFill = Gdiplus::Color(220, 70, 75, 84);
+    p.chromeFillHover = Gdiplus::Color(240, 120, 127, 139);
+    p.btnTop = Gdiplus::Color(255, 120, 127, 139);
+    p.btnBottom = Gdiplus::Color(255, 72, 77, 87);
+    p.btnBorder = Gdiplus::Color(200, 196, 203, 214);
+    p.btnHoverTop = Gdiplus::Color(255, 144, 151, 163);
+    p.btnHoverBottom = Gdiplus::Color(255, 90, 96, 107);
+    p.btnPressTop = Gdiplus::Color(255, 60, 64, 72);
+    p.btnPressBottom = Gdiplus::Color(255, 48, 51, 58);
+    p.bevel = Gdiplus::Color(170, 255, 255, 255);
+    p.emptyFill = Gdiplus::Color(140, 58, 62, 70);
+    p.emptyStroke = Gdiplus::Color(110, 170, 178, 190);
+    p.badgeFill = Gdiplus::Color(230, 38, 41, 47);
+    p.badgeStroke = Gdiplus::Color(200, 200, 206, 216);
+    p.badgeText = Gdiplus::Color(255, 240, 243, 247);
+    p.labelText = Gdiplus::Color(255, 255, 255, 255);
+    p.subLabelText = Gdiplus::Color(255, 222, 227, 234);
+    p.mutedText = Gdiplus::Color(255, 220, 225, 232);
+    p.footerBg = Gdiplus::Color(235, 58, 62, 70);
+    p.ghostTop = Gdiplus::Color(235, 150, 157, 169);
+    p.ghostBottom = Gdiplus::Color(235, 90, 96, 107);
+    p.radius = 10.0f;
+    p.winBorderW = 1.4f;
+    return p;
+}
+
+const ThemePalette& GetTheme(const std::string& name) {
+    static const ThemePalette obsidian = MakeObsidian();
+    static const ThemePalette cyber = MakeCyber();
+    static const ThemePalette titanium = MakeTitanium();
+    if (name == "cyber") return cyber;
+    if (name == "titanium") return titanium;
+    return obsidian;
+}
+
+// Bisel superior iluminado de 1px adaptado al radio de esquina del tema
+void DrawTopBevel(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float radius, const Gdiplus::Color& color) {
+    Gdiplus::Pen pen(color, 1.0f);
+    float d = std::max(4.0f, (radius - 3.0f) * 2.0f);
+    g.DrawArc(&pen, r.X + 3.0f, r.Y + 1.0f, d, d, 180.0f, 90.0f);
+    g.DrawLine(&pen, r.X + 3.0f + d * 0.5f, r.Y + 1.0f, r.X + r.Width - 3.0f - d * 0.5f, r.Y + 1.0f);
+    g.DrawArc(&pen, r.X + r.Width - 3.0f - d, r.Y + 1.0f, d, d, 270.0f, 90.0f);
+}
+
+} // namespace
+
 SIZE GridEngine::CalculateWindowSize(const WindowConfig& cfg) {
     int gridW = (kPadding * 2) + (cfg.columns * cfg.buttonSize) + ((cfg.columns - 1) * cfg.spacing);
     int gridH = kHeaderHeight + kPadding + (cfg.rows * cfg.buttonSize) + ((cfg.rows - 1) * cfg.spacing) + kPadding + kFooterHeight;
@@ -182,28 +369,16 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     // ==========================================
     // 1. Fondo de Ventana Fluent Glass
     // ==========================================
-    Gdiplus::Color bgTop(250, 16, 19, 26);
-    Gdiplus::Color bgBottom(250, 10, 12, 17);
-    Gdiplus::Color winBorderColor(200, 48, 54, 70);
-
-    if (config.window.theme == "cyber") {
-        bgTop = Gdiplus::Color(252, 8, 14, 26);
-        bgBottom = Gdiplus::Color(252, 5, 8, 16);
-        winBorderColor = Gdiplus::Color(220, 6, 182, 212);
-    } else if (config.window.theme == "titanium") {
-        bgTop = Gdiplus::Color(252, 28, 30, 36);
-        bgBottom = Gdiplus::Color(252, 20, 22, 26);
-        winBorderColor = Gdiplus::Color(200, 70, 75, 86);
-    }
+    const ThemePalette& th = GetTheme(config.window.theme);
 
     Gdiplus::LinearGradientBrush bgBrush(
         Gdiplus::PointF(0.0f, 0.0f),
         Gdiplus::PointF(0.0f, h),
-        bgTop, bgBottom
+        th.bgTop, th.bgBottom
     );
     g.FillRectangle(&bgBrush, 0.0f, 0.0f, w, h);
 
-    Gdiplus::Pen winBorderPen(winBorderColor, 1.2f);
+    Gdiplus::Pen winBorderPen(th.winBorder, th.winBorderW);
     g.DrawRectangle(&winBorderPen, 0.5f, 0.5f, w - 1.0f, h - 1.0f);
 
     Gdiplus::FontFamily fontFamily(L"Segoe UI");
@@ -223,23 +398,23 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     // ==========================================
     // 2. Header Bar (36px de altura)
     // ==========================================
-    Gdiplus::SolidBrush headerBg(Gdiplus::Color(160, 24, 28, 38));
+    Gdiplus::SolidBrush headerBg(th.headerBg);
     g.FillRectangle(&headerBg, 1.0f, 1.0f, w - 2.0f, static_cast<float>(kHeaderHeight - 1));
 
-    Gdiplus::Pen dividerPen(Gdiplus::Color(45, 255, 255, 255), 1.0f);
+    Gdiplus::Pen dividerPen(th.divider, 1.0f);
     g.DrawLine(&dividerPen, 0.0f, static_cast<float>(kHeaderHeight), w, static_cast<float>(kHeaderHeight));
 
     // 2.1 Logo / Marca STREAM DECK
     Gdiplus::RectF brandRect(10.0f, 6.0f, 118.0f, 24.0f);
-    Gdiplus::SolidBrush brandPillFill(Gdiplus::Color(180, 18, 21, 30));
-    Gdiplus::Pen brandPillStroke(Gdiplus::Color(80, 255, 255, 255), 1.0f);
+    Gdiplus::SolidBrush brandPillFill(th.pillFill);
+    Gdiplus::Pen brandPillStroke(th.pillStroke, 1.0f);
     DrawRoundedRect(g, brandRect, 6.0f, &brandPillFill, &brandPillStroke);
 
     // Punto LED verde vivo
-    Gdiplus::SolidBrush ledBrush(Gdiplus::Color(255, 52, 211, 153));
+    Gdiplus::SolidBrush ledBrush(th.brandLed);
     g.FillEllipse(&ledBrush, 17.0f, 15.0f, 6.0f, 6.0f);
 
-    Gdiplus::SolidBrush brandTextBrush(Gdiplus::Color(255, 230, 235, 245));
+    Gdiplus::SolidBrush brandTextBrush(th.brandText);
     Gdiplus::RectF brandTextRect(27.0f, 6.0f, 98.0f, 24.0f);
     g.DrawString(L"STREAM DECK", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
 
@@ -254,20 +429,17 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         bool isActive = (static_cast<int>(i) == config.activeProfileIndex);
         bool isHover = (static_cast<int>(i) == ctx.hoveredProfileIndex);
 
-        Gdiplus::Color tabFill = isActive ? Gdiplus::Color(240, 48, 56, 76)
-                                          : (isHover ? Gdiplus::Color(160, 34, 40, 56) : Gdiplus::Color(100, 20, 24, 34));
-        Gdiplus::Color tabBorder = isActive ? Gdiplus::Color(255, 99, 102, 241)
-                                            : (isHover ? Gdiplus::Color(120, 255, 255, 255) : Gdiplus::Color(40, 255, 255, 255));
+        Gdiplus::Color tabFill = isActive ? th.tabActive : (isHover ? th.tabHover : th.tabIdle);
+        Gdiplus::Color tabBorder = isActive ? th.primary : (isHover ? th.tabBorderHover : th.tabBorderIdle);
 
         Gdiplus::SolidBrush fBrush(tabFill);
         Gdiplus::Pen sPen(tabBorder, isActive ? 1.5f : 1.0f);
-        DrawRoundedRect(g, rTab, 6.0f, &fBrush, &sPen);
+        DrawRoundedRect(g, rTab, std::min(6.0f, th.radius), &fBrush, &sPen);
 
         const auto& prof = config.profiles[i];
         std::wstring tabLabel = prof.icon.empty() ? prof.name : (prof.icon + L" " + prof.name);
 
-        Gdiplus::SolidBrush tBrush(isActive ? Gdiplus::Color(255, 255, 255, 255)
-                                           : (isHover ? Gdiplus::Color(240, 220, 225, 235) : Gdiplus::Color(180, 160, 170, 185)));
+        Gdiplus::SolidBrush tBrush(isActive ? th.tabTextActive : (isHover ? th.tabTextHover : th.tabTextIdle));
         g.DrawString(tabLabel.c_str(), -1, &regularFont, rTab, &centerFormat, &tBrush);
     }
 
@@ -275,8 +447,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     if (config.window.showSystemStats) {
         int cpuX = static_cast<int>(w) - 138;
         Gdiplus::RectF cpuRect(static_cast<float>(cpuX), 6.0f, 72.0f, 24.0f);
-        Gdiplus::SolidBrush cpuFill(Gdiplus::Color(180, 18, 21, 30));
-        Gdiplus::Pen cpuStroke(Gdiplus::Color(50, 255, 255, 255), 1.0f);
+        Gdiplus::SolidBrush cpuFill(th.pillFill);
+        Gdiplus::Pen cpuStroke(th.tabBorderIdle, 1.0f);
         DrawRoundedRect(g, cpuRect, 6.0f, &cpuFill, &cpuStroke);
 
         Gdiplus::Color cpuColor = (ctx.cpuPercent > 75) ? Gdiplus::Color(255, 244, 63, 94)
@@ -287,7 +459,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         std::wstring cpuText = L"CPU " + std::to_wstring(ctx.cpuPercent) + L"%";
         Gdiplus::RectF cpuTextRect(cpuRect.X + 18.0f, cpuRect.Y, 50.0f, 24.0f);
-        Gdiplus::SolidBrush cpuTextBrush(Gdiplus::Color(220, 200, 210, 225));
+        Gdiplus::SolidBrush cpuTextBrush(th.mutedText);
         g.DrawString(cpuText.c_str(), -1, &smallFont, cpuTextRect, &leftFormat, &cpuTextBrush);
     }
 
@@ -295,11 +467,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     RECT pinR = GetPinButtonRect(static_cast<int>(w));
     Gdiplus::RectF rPin(static_cast<float>(pinR.left), static_cast<float>(pinR.top),
                         static_cast<float>(pinR.right - pinR.left), static_cast<float>(pinR.bottom - pinR.top));
-    Gdiplus::SolidBrush pinFill(ctx.hoveredPin ? Gdiplus::Color(160, 48, 54, 72) : Gdiplus::Color(120, 24, 28, 38));
-    Gdiplus::Pen pinStroke(Gdiplus::Color(60, 255, 255, 255), 1.0f);
+    Gdiplus::SolidBrush pinFill(ctx.hoveredPin ? th.chromeFillHover : th.chromeFill);
+    Gdiplus::Pen pinStroke(th.tabBorderIdle, 1.0f);
     DrawRoundedRect(g, rPin, 5.0f, &pinFill, &pinStroke);
 
-    Gdiplus::Color pinIconColor = ctx.isPinned ? Gdiplus::Color(255, 245, 158, 11) : Gdiplus::Color(180, 160, 170, 185);
+    Gdiplus::Color pinIconColor = ctx.isPinned ? Gdiplus::Color(255, 245, 158, 11) : th.tabTextIdle;
     Gdiplus::SolidBrush pinIconBrush(pinIconColor);
     g.DrawString(L"📌", -1, &smallFont, rPin, &centerFormat, &pinIconBrush);
 
@@ -307,11 +479,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     RECT closeR = GetCloseButtonRect(static_cast<int>(w));
     Gdiplus::RectF rClose(static_cast<float>(closeR.left), static_cast<float>(closeR.top),
                           static_cast<float>(closeR.right - closeR.left), static_cast<float>(closeR.bottom - closeR.top));
-    Gdiplus::SolidBrush closeFill(ctx.hoveredClose ? Gdiplus::Color(220, 220, 38, 38) : Gdiplus::Color(120, 24, 28, 38));
-    Gdiplus::Pen closeStroke(Gdiplus::Color(60, 255, 255, 255), 1.0f);
+    Gdiplus::SolidBrush closeFill(ctx.hoveredClose ? Gdiplus::Color(220, 220, 38, 38) : th.chromeFill);
+    Gdiplus::Pen closeStroke(th.tabBorderIdle, 1.0f);
     DrawRoundedRect(g, rClose, 5.0f, &closeFill, &closeStroke);
 
-    Gdiplus::SolidBrush closeTextBrush(ctx.hoveredClose ? Gdiplus::Color(255, 255, 255, 255) : Gdiplus::Color(200, 180, 190, 205));
+    Gdiplus::SolidBrush closeTextBrush(ctx.hoveredClose ? Gdiplus::Color(255, 255, 255, 255) : th.tabTextIdle);
     g.DrawString(L"✕", -1, &smallFont, rClose, &centerFormat, &closeTextBrush);
 
     // ==========================================
@@ -331,18 +503,18 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         if (i >= static_cast<int>(currentButtons.size())) {
             // Slot vacío con borde sutil
-            Gdiplus::SolidBrush emptyFill(Gdiplus::Color(80, 20, 24, 32));
-            Gdiplus::Pen emptyStroke(Gdiplus::Color(35, 255, 255, 255), 1.0f);
-            DrawRoundedRect(g, btnRect, 14.0f, &emptyFill, &emptyStroke);
+            Gdiplus::SolidBrush emptyFill(th.emptyFill);
+            Gdiplus::Pen emptyStroke(th.emptyStroke, 1.0f);
+            DrawRoundedRect(g, btnRect, th.radius, &emptyFill, &emptyStroke);
             continue;
         }
 
         const auto& btn = currentButtons[i];
 
         // Colores base con iluminación cenital (neumorfismo oscuro)
-        Gdiplus::Color colTop(255, 34, 40, 52);
-        Gdiplus::Color colBottom(255, 20, 24, 32);
-        Gdiplus::Color borderColor(100, 255, 255, 255);
+        Gdiplus::Color colTop = th.btnTop;
+        Gdiplus::Color colBottom = th.btnBottom;
+        Gdiplus::Color borderColor = th.btnBorder;
         float borderWidth = 1.0f;
         float offsetY = 0.0f;
 
@@ -350,15 +522,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         switch (btn.state) {
             case ButtonState::Hover:
-                colTop = Gdiplus::Color(255, 46, 54, 72);
-                colBottom = Gdiplus::Color(255, 28, 34, 46);
+                colTop = th.btnHoverTop;
+                colBottom = th.btnHoverBottom;
                 borderColor = accent;
                 borderWidth = 1.8f;
                 offsetY = -1.5f; // Elevación en hover
                 break;
             case ButtonState::Pressed:
-                colTop = Gdiplus::Color(255, 18, 22, 28);
-                colBottom = Gdiplus::Color(255, 14, 16, 22);
+                colTop = th.btnPressTop;
+                colBottom = th.btnPressBottom;
                 borderColor = accent;
                 borderWidth = 2.0f;
                 offsetY = 1.5f; // Presión física
@@ -404,16 +576,16 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         if (isDragSource) {
             // Opacidad reducida / fantasma en posición de origen
-            colTop = Gdiplus::Color(60, 34, 40, 52);
-            colBottom = Gdiplus::Color(60, 20, 24, 32);
+            colTop = Gdiplus::Color(60, th.btnTop.GetR(), th.btnTop.GetG(), th.btnTop.GetB());
+            colBottom = Gdiplus::Color(60, th.btnBottom.GetR(), th.btnBottom.GetG(), th.btnBottom.GetB());
             borderColor = Gdiplus::Color(60, 100, 110, 130);
             borderWidth = 1.0f;
             offsetY = 0.0f;
         } else if (isDragTarget) {
             // Indicador de destino
-            colTop = Gdiplus::Color(255, 28, 48, 64);
-            colBottom = Gdiplus::Color(255, 18, 32, 44);
-            borderColor = Gdiplus::Color(255, 6, 182, 212); // Cian brillante
+            colTop = th.btnHoverTop;
+            colBottom = th.btnHoverBottom;
+            borderColor = th.primary;
             borderWidth = 2.2f;
         }
 
@@ -436,17 +608,14 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             Gdiplus::RectF glowRect = shiftedRect;
             glowRect.Inflate(1.5f, 1.5f);
             Gdiplus::Pen glowPen(Gdiplus::Color(70, accent.GetR(), accent.GetG(), accent.GetB()), 4.0f);
-            DrawRoundedRect(g, glowRect, 15.5f, nullptr, &glowPen);
+            DrawRoundedRect(g, glowRect, th.radius + 1.5f, nullptr, &glowPen);
         }
 
-        DrawRoundedRect(g, shiftedRect, 14.0f, &btnGradient, &btnPen);
+        DrawRoundedRect(g, shiftedRect, th.radius, &btnGradient, &btnPen);
 
         // Bisel superior iluminado de 1px (efecto tecla táctil)
         if (btn.state != ButtonState::Pressed) {
-            Gdiplus::Pen highlightPen(Gdiplus::Color(65, 255, 255, 255), 1.0f);
-            g.DrawArc(&highlightPen, shiftedRect.X + 3.0f, shiftedRect.Y + 1.0f, 22.0f, 22.0f, 180.0f, 90.0f);
-            g.DrawLine(&highlightPen, shiftedRect.X + 14.0f, shiftedRect.Y + 1.0f, shiftedRect.X + shiftedRect.Width - 14.0f, shiftedRect.Y + 1.0f);
-            g.DrawArc(&highlightPen, shiftedRect.X + shiftedRect.Width - 25.0f, shiftedRect.Y + 1.0f, 22.0f, 22.0f, 270.0f, 90.0f);
+            DrawTopBevel(g, shiftedRect, th.radius, th.bevel);
         }
 
         // Shimmer wave animado durante Executing
@@ -460,7 +629,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
                 Gdiplus::Color(90, 255, 255, 255)
             );
             // Máscara recortada al botón
-            DrawRoundedRect(g, shiftedRect, 14.0f, &shimmerBrush, nullptr);
+            DrawRoundedRect(g, shiftedRect, th.radius, &shimmerBrush, nullptr);
         }
 
         // 3.1 Badge en esquina superior derecha
@@ -471,11 +640,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         if (!badgeStr.empty()) {
             float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
             Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
-            Gdiplus::SolidBrush badgeFill(btn.hotkeyFailed ? Gdiplus::Color(220, 120, 70, 10) : Gdiplus::Color(190, 10, 12, 18));
-            Gdiplus::Pen badgeStroke(btn.hotkeyFailed ? Gdiplus::Color(255, 245, 158, 11) : Gdiplus::Color(80, 255, 255, 255), 0.8f);
-            DrawRoundedRect(g, badgeRect, 4.0f, &badgeFill, &badgeStroke);
+            Gdiplus::SolidBrush badgeFill(btn.hotkeyFailed ? Gdiplus::Color(220, 120, 70, 10) : th.badgeFill);
+            Gdiplus::Pen badgeStroke(btn.hotkeyFailed ? Gdiplus::Color(255, 245, 158, 11) : th.badgeStroke, 0.8f);
+            DrawRoundedRect(g, badgeRect, std::min(4.0f, th.radius), &badgeFill, &badgeStroke);
 
-            Gdiplus::SolidBrush badgeText(Gdiplus::Color(240, 210, 220, 235));
+            Gdiplus::SolidBrush badgeText(btn.hotkeyFailed ? Gdiplus::Color(255, 255, 240, 210) : th.badgeText);
             g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
         }
 
@@ -545,17 +714,17 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         if (!btn.subLabel.empty()) {
             // Título
             Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight, shiftedRect.Width - 8.0f, 15.0f);
-            Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, 240, 244, 252));
+            Gdiplus::SolidBrush textBrush(th.labelText);
             g.DrawString(btn.label.c_str(), -1, &headerFont, labelRect, &centerFormat, &textBrush);
 
             // Sub-título
             Gdiplus::RectF subRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 14.0f, shiftedRect.Width - 8.0f, 13.0f);
-            Gdiplus::SolidBrush subBrush(Gdiplus::Color(190, 150, 160, 175));
+            Gdiplus::SolidBrush subBrush(th.subLabelText);
             g.DrawString(btn.subLabel.c_str(), -1, &smallFont, subRect, &centerFormat, &subBrush);
         } else {
             // Solo etiqueta principal centrada
             Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 2.0f, shiftedRect.Width - 8.0f, shiftedRect.Height - iconAreaHeight - 6.0f);
-            Gdiplus::SolidBrush textBrush(Gdiplus::Color(255, 240, 244, 252));
+            Gdiplus::SolidBrush textBrush(th.labelText);
             g.DrawString(btn.label.c_str(), -1, &regularFont, labelRect, &centerFormat, &textBrush);
         }
     }
@@ -579,11 +748,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         shadowRect.X += 5.0f;
         shadowRect.Y += 6.0f;
         Gdiplus::SolidBrush shadowBrush(Gdiplus::Color(120, 0, 0, 0));
-        DrawRoundedRect(g, shadowRect, 16.0f, &shadowBrush, nullptr);
+        DrawRoundedRect(g, shadowRect, th.radius + 2.0f, &shadowBrush, nullptr);
 
         // Cuerpo flotante semitransparente con iluminación
-        Gdiplus::Color ghostTop(220, 48, 58, 78);
-        Gdiplus::Color ghostBottom(220, 24, 30, 42);
+        Gdiplus::Color ghostTop = th.ghostTop;
+        Gdiplus::Color ghostBottom = th.ghostBottom;
         Gdiplus::LinearGradientBrush ghostGradient(
             Gdiplus::PointF(ghostRect.X, ghostRect.Y),
             Gdiplus::PointF(ghostRect.X, ghostRect.Y + ghostRect.Height),
@@ -591,22 +760,19 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         );
         Gdiplus::Color ghostAccent = GetAccentColor(dragBtn.accentColor, dragBtn.action.type);
         Gdiplus::Pen ghostPen(ghostAccent, 2.5f);
-        DrawRoundedRect(g, ghostRect, 14.0f, &ghostGradient, &ghostPen);
+        DrawRoundedRect(g, ghostRect, th.radius, &ghostGradient, &ghostPen);
 
         // Bisel superior de tecla
-        Gdiplus::Pen gHighlightPen(Gdiplus::Color(100, 255, 255, 255), 1.0f);
-        g.DrawArc(&gHighlightPen, ghostRect.X + 3.0f, ghostRect.Y + 1.0f, 22.0f, 22.0f, 180.0f, 90.0f);
-        g.DrawLine(&gHighlightPen, ghostRect.X + 14.0f, ghostRect.Y + 1.0f, ghostRect.X + ghostRect.Width - 14.0f, ghostRect.Y + 1.0f);
-        g.DrawArc(&gHighlightPen, ghostRect.X + ghostRect.Width - 25.0f, ghostRect.Y + 1.0f, 22.0f, 22.0f, 270.0f, 90.0f);
+        DrawTopBevel(g, ghostRect, th.radius, th.bevel);
 
         // Badge en botón fantasma
         if (!dragBtn.badge.empty()) {
             float bW = std::min(45.0f, static_cast<float>(dragBtn.badge.length() * 7 + 10));
             Gdiplus::RectF bRect(ghostRect.X + ghostRect.Width - bW - 6.0f, ghostRect.Y + 6.0f, bW, 14.0f);
-            Gdiplus::SolidBrush bFill(Gdiplus::Color(220, 10, 12, 18));
-            Gdiplus::Pen bStroke(Gdiplus::Color(120, 255, 255, 255), 0.8f);
+            Gdiplus::SolidBrush bFill(th.badgeFill);
+            Gdiplus::Pen bStroke(th.badgeStroke, 0.8f);
             DrawRoundedRect(g, bRect, 4.0f, &bFill, &bStroke);
-            Gdiplus::SolidBrush bText(Gdiplus::Color(255, 255, 255, 255));
+            Gdiplus::SolidBrush bText(th.badgeText);
             g.DrawString(dragBtn.badge.c_str(), -1, &badgeFont, bRect, &centerFormat, &bText);
         }
 
@@ -650,15 +816,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         // Texto en botón fantasma
         if (!dragBtn.subLabel.empty()) {
             Gdiplus::RectF gLabelRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea, ghostRect.Width - 8.0f, 15.0f);
-            Gdiplus::SolidBrush gTextBrush(Gdiplus::Color(255, 255, 255, 255));
+            Gdiplus::SolidBrush gTextBrush(th.labelText);
             g.DrawString(dragBtn.label.c_str(), -1, &headerFont, gLabelRect, &centerFormat, &gTextBrush);
 
             Gdiplus::RectF gSubRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 14.0f, ghostRect.Width - 8.0f, 13.0f);
-            Gdiplus::SolidBrush gSubBrush(Gdiplus::Color(220, 200, 210, 225));
+            Gdiplus::SolidBrush gSubBrush(th.subLabelText);
             g.DrawString(dragBtn.subLabel.c_str(), -1, &smallFont, gSubRect, &centerFormat, &gSubBrush);
         } else {
             Gdiplus::RectF gLabelRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 2.0f, ghostRect.Width - 8.0f, ghostRect.Height - gIconArea - 6.0f);
-            Gdiplus::SolidBrush gTextBrush(Gdiplus::Color(255, 255, 255, 255));
+            Gdiplus::SolidBrush gTextBrush(th.labelText);
             g.DrawString(dragBtn.label.c_str(), -1, &regularFont, gLabelRect, &centerFormat, &gTextBrush);
         }
     }
@@ -667,7 +833,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     // 4. Micro-Dock Inferior / Barra de Estado (24px)
     // ==========================================
     float footerY = h - static_cast<float>(kFooterHeight);
-    Gdiplus::SolidBrush footerBg(Gdiplus::Color(140, 14, 17, 24));
+    Gdiplus::SolidBrush footerBg(th.footerBg);
     g.FillRectangle(&footerBg, 1.0f, footerY, w - 2.0f, static_cast<float>(kFooterHeight - 1));
 
     g.DrawLine(&dividerPen, 0.0f, footerY, w, footerY);
@@ -681,7 +847,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
     std::wstring statusStr = ctx.statusMessage.empty() ? L"Listo • Stream Deck Virtual activo" : ctx.statusMessage;
     Gdiplus::RectF statusRect(26.0f, footerY, w - 170.0f, static_cast<float>(kFooterHeight));
-    Gdiplus::SolidBrush statusTextBrush(Gdiplus::Color(200, 160, 170, 185));
+    Gdiplus::SolidBrush statusTextBrush(th.mutedText);
     g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &leftFormat, &statusTextBrush);
 
     // RAM del sistema en extremo derecho

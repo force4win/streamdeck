@@ -597,9 +597,11 @@ Los valores fuera de rango se ajustan automáticamente al límite más cercano.
 
 | Tema | Aspecto |
 |:---|:---|
-| `obsidian` | Gris muy oscuro, elegante y neutro (predeterminado). |
-| `cyber` | Azul noche con borde cian neón. |
-| `titanium` | Gris metálico más claro. |
+| `obsidian` | Gris muy oscuro y neutro, pestaña activa en índigo y esquinas redondeadas (predeterminado). |
+| `cyber` | Negro azulado con todo el contorno en cian neón, pestaña activa e insignias en magenta y esquinas casi rectas. |
+| `titanium` | Gris metálico claro con botones plateados, bordes brillantes y acento azul acero. |
+
+El tema cambia el fondo, la cabecera, las pestañas, los botones, las insignias, los textos y el pie. Los colores con significado propio no cambian: verde al ejecutar, rojo en error y el color de acento de cada botón.
 
 ### 17.3 `executingFeedbackMs`
 
