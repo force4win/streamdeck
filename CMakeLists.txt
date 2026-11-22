@@ -20,8 +20,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
-set(SOURCES
-    src/main.cpp
+# M-25: núcleo sin interfaz (configuración, atajos, ejecución) compartido por la app y los tests
+set(CORE_SOURCES
     src/core/Logger.cpp
     src/core/ConfigLoader.cpp
     src/core/ConfigWriter.cpp
@@ -33,6 +33,10 @@ set(SOURCES
     src/exec/KeySender.cpp
     src/exec/ActionRunner.cpp
     src/exec/AudioController.cpp
+)
+
+set(SOURCES
+    src/main.cpp
     src/ui/IconCache.cpp
     src/ui/GridEngine.cpp
     src/ui/MainWindow.cpp
@@ -40,32 +44,56 @@ set(SOURCES
     resources/app.rc
 )
 
-add_executable(${PROJECT_NAME} WIN32 ${SOURCES})
-
-target_include_directories(${PROJECT_NAME} PRIVATE src)
-
-target_link_libraries(${PROJECT_NAME} PRIVATE
+add_library(sdcore STATIC ${CORE_SOURCES})
+target_include_directories(sdcore PUBLIC src)
+target_link_libraries(sdcore PUBLIC
     nlohmann_json::nlohmann_json
     user32
-    gdi32
-    gdiplus
     shell32
     shlwapi
-    dwmapi
-    comctl32
-    comdlg32
     ole32
     advapi32
 )
 
+add_executable(${PROJECT_NAME} WIN32 ${SOURCES})
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    sdcore
+    gdi32
+    gdiplus
+    dwmapi
+    comctl32
+    comdlg32
+)
+
 if(MSVC)
+    target_compile_options(sdcore PRIVATE /W4 /O2 /utf-8)
     target_compile_options(${PROJECT_NAME} PRIVATE /W4 /O2 /utf-8)
-    set_target_properties(${PROJECT_NAME} PROPERTIES
+    set_target_properties(sdcore ${PROJECT_NAME} PROPERTIES
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     )
 elseif(MINGW)
+    target_compile_options(sdcore PRIVATE -Wall -Wextra -O2)
     target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -O2 -municode)
     target_link_options(${PROJECT_NAME} PRIVATE -static -static-libgcc -static-libstdc++ -mwindows -municode)
+endif()
+
+# M-25: tests unitarios del núcleo (ctest --test-dir build --output-on-failure)
+option(SD_BUILD_TESTS "Compilar los tests unitarios (StreamDeckTests)" ON)
+if(SD_BUILD_TESTS)
+    enable_testing()
+    add_executable(StreamDeckTests tests/TestMain.cpp)
+    target_link_libraries(StreamDeckTests PRIVATE sdcore)
+    if(MSVC)
+        target_compile_options(StreamDeckTests PRIVATE /utf-8)
+        set_target_properties(StreamDeckTests PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+        )
+    elseif(MINGW)
+        target_compile_options(StreamDeckTests PRIVATE -Wall -Wextra -O2)
+        target_link_options(StreamDeckTests PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+    add_test(NAME StreamDeckTests COMMAND StreamDeckTests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 # Copy assets and default configs to build output directory

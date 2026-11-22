@@ -134,7 +134,7 @@ src/
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | ✅ COMPLETADA | M-15 |
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
-| M-25 | Tests Unitarios del Núcleo | 🟡 Media | 🔲 PENDIENTE | — |
+| M-25 | Tests Unitarios del Núcleo | 🟡 Media | ✅ COMPLETADA | — |
 | M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | 🔲 PENDIENTE | M-25 |
 | M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | 🔲 PENDIENTE | M-06 |
 
@@ -1596,7 +1596,18 @@ Automatizar las comprobaciones que hasta ahora se hacían a mano.
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `tests/TestMain.cpp` (mini-framework propio: `TEST`, `CHECK`, `CHECK_EQ`; 16 tests, 119 comprobaciones)  
+>
+> **Archivos modificados:**  
+> - `CMakeLists.txt` (biblioteca estática `sdcore` con `src/core` + `src/exec`; la app enlaza `sdcore` + bibliotecas de interfaz; objetivo `StreamDeckTests`; `enable_testing()` / `add_test()`; opción `SD_BUILD_TESTS`, activada por defecto)  
+>
+> **Notas:**  
+> - Cobertura: parser y formato de atajos (M-03), secuencias de teclas (M-15), `ExpandEnvVars` / `ResolvePath` / UTF-8 (M-10), límites de ventana y `uiScale`, `hidden` por tipo (M-11), validación de todos los tipos (incluidos `keys`, `audio`, `multi` con "Paso N:"), error de sintaxis, retrocompatibilidad `buttons[]`, ida y vuelta Loader → Writer → Loader con todas las funciones (toggle con `keys`, multi con `delayMs` / `stopOnError`, audio, `confirm`, `autoSwitch`, `toggleHotkey`…), formato `.sdprofile`, `ButtonFactory` (M-20) y comandos de audio (sin tocar el sistema).
+> - Ejecución: `ctest --test-dir build --output-on-failure` o `build\StreamDeckTests.exe`. Código de salida ≠ 0 si algo falla.
+> - Verificado: todos pasan; una copia con una expectativa alterada a propósito informa "1 fallos" con archivo y línea.
 
 ---
 
