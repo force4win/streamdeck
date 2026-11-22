@@ -2,6 +2,7 @@
 
 #include "core/Types.h"
 #include "ui/IconCache.h"
+#include "core/HotkeyManager.h"
 #include <windows.h>
 #include <string>
 
@@ -34,6 +35,7 @@ private:
     void ApplyWindowLayout();
     void SaveWindowState();
     void UpdateBackdropEffect();
+    void RegisterHotkeys();   // M-03
 
     // M-02: Drag & Drop
     void StartDrag(int index);
@@ -49,6 +51,7 @@ private:
     AppConfig m_config;
     WindowSettings m_settings;
     IconCache m_iconCache;
+    HotkeyManager m_hotkeyManager; // M-03
 
     int m_hoveredIndex = -1;
     int m_pressedIndex = -1;

@@ -27,6 +27,9 @@ json SerializeButtonItem(const ButtonItem& item) {
     if (!item.accentColor.empty()) {
         jb["accent"] = utils::WideToUtf8(item.accentColor);
     }
+    if (!item.hotkey.empty()) {
+        jb["hotkey"] = utils::WideToUtf8(item.hotkey);
+    }
 
     json ja = json::object();
     switch (item.action.type) {

@@ -101,9 +101,25 @@ bool MainWindow::Initialize() {
     m_ramUsedMB = utils::SystemStats::Instance().GetRamUsedMB();
     SetTimer(m_hwnd, kStatsTimerId, static_cast<UINT>(kStatsTickMs), nullptr);
 
+    // M-03: Registrar hotkeys globales del perfil activo
+    RegisterHotkeys();
+
     ShowWindow(m_hwnd, SW_SHOW);
     UpdateWindow(m_hwnd);
     return true;
+}
+
+void MainWindow::RegisterHotkeys() {
+    if (!m_hwnd) return;
+    m_hotkeyManager.RegisterAll(m_hwnd, m_config);
+
+    int failed = 0;
+    for (const auto& btn : m_config.CurrentButtons()) {
+        if (btn.hotkeyFailed) ++failed;
+    }
+    if (failed > 0) {
+        m_statusMessage = L"⚠ " + std::to_wstring(failed) + L" atajo(s) no se pudieron registrar (ver log)";
+    }
 }
 
 void MainWindow::UpdateBackdropEffect() {
@@ -243,11 +259,21 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             }
             return DefWindowProcW(m_hwnd, uMsg, wParam, lParam);
 
+        case WM_HOTKEY: {
+            // M-03: Atajo global -> disparar botón del perfil activo
+            int index = m_hotkeyManager.ButtonIndexFromId(static_cast<int>(wParam));
+            if (index >= 0) {
+                TriggerButton(index);
+            }
+            return 0;
+        }
+
         case WM_EXITSIZEMOVE:
             SaveWindowState();
             return 0;
 
         case WM_DESTROY:
+            m_hotkeyManager.UnregisterAll();
             SaveWindowState();
             KillTimer(m_hwnd, kFeedbackTimerId);
             KillTimer(m_hwnd, kAnimTimerId);
@@ -490,6 +516,7 @@ void MainWindow::EndDrag(int targetIndex) {
         m_dragSourceIndex != targetIndex) {
         std::swap(buttons[m_dragSourceIndex], buttons[targetIndex]);
         ConfigWriter::WriteToFile(m_configPath, m_config);
+        RegisterHotkeys(); // M-03: los índices de botón han cambiado
         m_statusMessage = L"Botones reordenados con éxito";
     } else {
         m_statusMessage = L"Listo • Stream Deck Virtual activo";
@@ -571,6 +598,7 @@ void MainWindow::SelectProfile(int profileIndex) {
     m_pressedIndex = -1;
 
     m_statusMessage = L"Perfil activo: " + m_config.profiles[profileIndex].name;
+    RegisterHotkeys(); // M-03: los hotkeys siguen al perfil activo
     SaveWindowState();
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
@@ -685,8 +713,12 @@ void MainWindow::OnCommand(WORD cmdId) {
             break;
         case CmdOpenConfigEditor: {
             AppConfig newConfig = m_config;
+            // M-03: liberar hotkeys mientras el editor está abierto (permite grabar atajos ya asignados)
+            m_hotkeyManager.UnregisterAll();
             if (ConfigDialog::Show(m_hwnd, m_configPath, m_baseDir, newConfig)) {
                 ReloadConfiguration();
+            } else {
+                RegisterHotkeys();
             }
             break;
         }
@@ -716,13 +748,18 @@ void MainWindow::ReloadConfiguration() {
     }
 
     m_iconCache.Clear();
+    int previousProfile = m_config.activeProfileIndex;
     m_config = std::move(newConfig);
+    if (!m_config.profiles.empty()) {
+        m_config.activeProfileIndex = std::clamp(previousProfile, 0, static_cast<int>(m_config.profiles.size()) - 1);
+    }
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
     m_hoveredProfileIndex = -1;
 
     ApplyWindowLayout();
     m_statusMessage = L"Configuracion recargada con exito";
+    RegisterHotkeys(); // M-03: re-registrar tras recargar
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 

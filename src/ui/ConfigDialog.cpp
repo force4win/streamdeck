@@ -2,6 +2,7 @@
 #include "core/ConfigWriter.h"
 #include "core/ConfigLoader.h"
 #include "core/Logger.h"
+#include "core/HotkeyManager.h"
 #include "utils/StringUtils.h"
 
 #include <windows.h>
@@ -75,6 +76,9 @@ enum ControlIds : int {
     IDC_EDIT_BTN_WORKDIR,
     IDC_BTN_BROWSE_WORKDIR,
     IDC_CHECK_BTN_HIDDEN,
+    IDC_EDIT_BTN_HOTKEY,
+    IDC_BTN_REC_HOTKEY,
+    IDC_BTN_CLEAR_HOTKEY,
 
     // Bottom Bar
     IDC_BTN_PREVIEW = 400,
@@ -137,6 +141,12 @@ struct DialogState {
     HWND hEditBtnArgs = nullptr;
     HWND hEditBtnWorkDir = nullptr;
     HWND hCheckBtnHidden = nullptr;
+
+    // M-03: captura de hotkey
+    HWND hEditBtnHotkey = nullptr;
+    HWND hBtnRecHotkey = nullptr;
+    bool recordingHotkey = false;
+    std::wstring hotkeyBeforeRecording;
 
     // Status label
     HWND hLabelStatus = nullptr;
@@ -242,7 +252,115 @@ void RefreshProfilesList(DialogState& state) {
     }
 }
 
+// =========================
+// M-03: Grabación de hotkeys
+// =========================
+void StopHotkeyRecording(DialogState& state, bool restorePrevious) {
+    if (!state.recordingHotkey) return;
+    state.recordingHotkey = false;
+    if (restorePrevious) {
+        SetWindowTextW(state.hEditBtnHotkey, state.hotkeyBeforeRecording.c_str());
+    }
+    SetWindowTextW(state.hBtnRecHotkey, L"Grabar");
+    if (state.hLabelStatus) SetWindowTextW(state.hLabelStatus, L"✓ Listo para editar");
+}
+
+void StartHotkeyRecording(DialogState& state) {
+    if (state.recordingHotkey) {
+        StopHotkeyRecording(state, true);
+        return;
+    }
+    state.hotkeyBeforeRecording = GetWindowTextString(state.hEditBtnHotkey);
+    state.recordingHotkey = true;
+    SetWindowTextW(state.hEditBtnHotkey, L"Pulsa la combinación...");
+    SetWindowTextW(state.hBtnRecHotkey, L"Cancelar");
+    SetWindowTextW(state.hLabelStatus, L"⌨ Pulsa la combinación de teclas (Esc para cancelar)");
+    SetFocus(state.hEditBtnHotkey);
+}
+
+bool IsModifierVk(UINT vk) {
+    return vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL ||
+           vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT ||
+           vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU ||
+           vk == VK_LWIN || vk == VK_RWIN;
+}
+
+UINT CurrentModifiers() {
+    UINT mods = 0;
+    if (GetKeyState(VK_CONTROL) & 0x8000) mods |= MOD_CONTROL;
+    if (GetKeyState(VK_MENU) & 0x8000) mods |= MOD_ALT;
+    if (GetKeyState(VK_SHIFT) & 0x8000) mods |= MOD_SHIFT;
+    if ((GetKeyState(VK_LWIN) & 0x8000) || (GetKeyState(VK_RWIN) & 0x8000)) mods |= MOD_WIN;
+    return mods;
+}
+
+LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+                                        UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) {
+    auto* state = reinterpret_cast<DialogState*>(dwRefData);
+    if (state && state->recordingHotkey) {
+        switch (uMsg) {
+            case WM_GETDLGCODE:
+                return DLGC_WANTALLKEYS | DLGC_WANTCHARS;
+
+            case WM_KEYDOWN:
+            case WM_SYSKEYDOWN: {
+                UINT vk = static_cast<UINT>(wParam);
+                UINT mods = CurrentModifiers();
+
+                if (IsModifierVk(vk)) {
+                    // Vista previa parcial de los modificadores pulsados
+                    std::wstring partial;
+                    if (mods & MOD_CONTROL) partial += L"Ctrl+";
+                    if (mods & MOD_ALT) partial += L"Alt+";
+                    if (mods & MOD_SHIFT) partial += L"Shift+";
+                    if (mods & MOD_WIN) partial += L"Win+";
+                    SetWindowTextW(hWnd, (partial + L"...").c_str());
+                    return 0;
+                }
+
+                if (vk == VK_ESCAPE && mods == 0) {
+                    StopHotkeyRecording(*state, true);
+                    return 0;
+                }
+
+                std::wstring combo = HotkeyManager::FormatHotkey(mods, vk);
+                if (combo.empty()) {
+                    SetWindowTextW(state->hLabelStatus, L"⚠ Tecla no soportada para atajos globales, prueba otra");
+                    return 0;
+                }
+                if (mods == 0) {
+                    SetWindowTextW(state->hLabelStatus, L"⚠ Aviso: un atajo sin modificadores bloquea esa tecla en todo el sistema");
+                } else {
+                    SetWindowTextW(state->hLabelStatus, (L"✓ Atajo capturado: " + combo).c_str());
+                }
+                state->recordingHotkey = false;
+                SetWindowTextW(hWnd, combo.c_str());
+                SetWindowTextW(state->hBtnRecHotkey, L"Grabar");
+                return 0;
+            }
+
+            case WM_CHAR:
+            case WM_SYSCHAR:
+            case WM_KEYUP:
+            case WM_SYSKEYUP:
+            case WM_DEADCHAR:
+            case WM_SYSDEADCHAR:
+                return 0;
+
+            case WM_KILLFOCUS:
+                StopHotkeyRecording(*state, true);
+                break;
+        }
+    }
+
+    if (uMsg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hWnd, HotkeyEditSubclassProc, 1);
+    }
+    return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
 void SaveCurrentButtonDetail(DialogState& state) {
+    StopHotkeyRecording(state, true);
     if (state.selectedProfile < 0 || state.selectedProfile >= static_cast<int>(state.editConfig.profiles.size())) return;
     auto& prof = state.editConfig.profiles[state.selectedProfile];
     if (state.selectedButton < 0 || state.selectedButton >= static_cast<int>(prof.buttons.size())) return;
@@ -280,6 +398,9 @@ void SaveCurrentButtonDetail(DialogState& state) {
     btn.action.args = GetWindowTextString(state.hEditBtnArgs);
     btn.action.workDir = GetWindowTextString(state.hEditBtnWorkDir);
     btn.action.hidden = (SendMessageW(state.hCheckBtnHidden, BM_GETCHECK, 0, 0) == BST_CHECKED);
+
+    // M-03: Hotkey (normalizado; vacío si no es válido)
+    btn.hotkey = HotkeyManager::Normalize(GetWindowTextString(state.hEditBtnHotkey));
 }
 
 void RefreshButtonsList(DialogState& state) {
@@ -342,6 +463,7 @@ void RefreshButtonsList(DialogState& state) {
         SetWindowTextW(state.hEditBtnArgs, btn.action.args.c_str());
         SetWindowTextW(state.hEditBtnWorkDir, btn.action.workDir.c_str());
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, btn.action.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
+        SetWindowTextW(state.hEditBtnHotkey, btn.hotkey.c_str());
     } else {
         SetWindowTextW(state.hEditBtnLabel, L"");
         SetWindowTextW(state.hEditBtnSubLabel, L"");
@@ -354,6 +476,7 @@ void RefreshButtonsList(DialogState& state) {
         SetWindowTextW(state.hEditBtnArgs, L"");
         SetWindowTextW(state.hEditBtnWorkDir, L"");
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, BST_CHECKED, 0);
+        SetWindowTextW(state.hEditBtnHotkey, L"");
     }
 }
 
@@ -593,6 +716,14 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             by += 28;
             pState->hCheckBtnHidden = AddTab2(CreateWindowExW(0, L"BUTTON", L"Ocultar ventana de consola al ejecutar", WS_CHILD | BS_AUTOCHECKBOX, 345, by, 300, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_HIDDEN), cs->hInstance, nullptr));
 
+            // M-03: Atajo de teclado global
+            by += 28;
+            AddTab2(CreateWindowExW(0, L"STATIC", L"Atajo global:", WS_CHILD, 345, by + 3, 110, 18, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditBtnHotkey = AddTab2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL | ES_READONLY, 460, by, 105, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_BTN_HOTKEY), cs->hInstance, nullptr));
+            SetWindowSubclass(pState->hEditBtnHotkey, HotkeyEditSubclassProc, 1, reinterpret_cast<DWORD_PTR>(pState));
+            pState->hBtnRecHotkey = AddTab2(CreateWindowExW(0, L"BUTTON", L"Grabar", WS_CHILD, 570, by, 58, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_REC_HOTKEY), cs->hInstance, nullptr));
+            AddTab2(CreateWindowExW(0, L"BUTTON", L"Quitar", WS_CHILD, 632, by, 53, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CLEAR_HOTKEY), cs->hInstance, nullptr));
+
             RefreshButtonsList(*pState);
 
             // ==========================================
@@ -805,6 +936,11 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                         SetWindowTextW(pState->hEditBtnPath, file.c_str());
                     }
                 }
+            } else if (cId == IDC_BTN_REC_HOTKEY) {
+                StartHotkeyRecording(*pState);
+            } else if (cId == IDC_BTN_CLEAR_HOTKEY) {
+                StopHotkeyRecording(*pState, false);
+                SetWindowTextW(pState->hEditBtnHotkey, L"");
             } else if (cId == IDC_BTN_BROWSE_WORKDIR) {
                 std::wstring folder = BrowseForFolder(hWnd, L"Seleccionar Carpeta de Trabajo");
                 if (!folder.empty()) {

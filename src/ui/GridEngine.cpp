@@ -430,15 +430,17 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         }
 
         // 3.1 Badge en esquina superior derecha
-        if (!btn.badge.empty()) {
-            float badgeW = std::min(45.0f, static_cast<float>(btn.badge.length() * 7 + 10));
+        // M-03: si el hotkey no pudo registrarse se muestra un badge de aviso "⚠"
+        std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK") : btn.badge;
+        if (!badgeStr.empty()) {
+            float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
             Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
-            Gdiplus::SolidBrush badgeFill(Gdiplus::Color(190, 10, 12, 18));
-            Gdiplus::Pen badgeStroke(Gdiplus::Color(80, 255, 255, 255), 0.8f);
+            Gdiplus::SolidBrush badgeFill(btn.hotkeyFailed ? Gdiplus::Color(220, 120, 70, 10) : Gdiplus::Color(190, 10, 12, 18));
+            Gdiplus::Pen badgeStroke(btn.hotkeyFailed ? Gdiplus::Color(255, 245, 158, 11) : Gdiplus::Color(80, 255, 255, 255), 0.8f);
             DrawRoundedRect(g, badgeRect, 4.0f, &badgeFill, &badgeStroke);
 
             Gdiplus::SolidBrush badgeText(Gdiplus::Color(240, 210, 220, 235));
-            g.DrawString(btn.badge.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
+            g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
         }
 
         // 3.2 Icono (en el centro superior)

@@ -23,6 +23,7 @@
           "icon": "icons/terminal.png",
           "badge": "CLI",
           "accent": "purple",
+          "hotkey": "Ctrl+Alt+T",
           "action": {
             "type": "exec",
             "path": "C:\\Windows\\System32\\cmd.exe",

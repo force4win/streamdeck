@@ -37,6 +37,7 @@ struct ButtonItem {
     std::wstring iconPath;
     std::wstring badge;
     std::wstring accentColor; // "blue", "emerald", "amber", "rose", "cyan", "purple", "orange"
+    std::wstring hotkey;      // M-03: atajo global, ej. L"Ctrl+Alt+T" (vacío = sin hotkey)
     ButtonAction action;
 
     // Runtime state
@@ -45,6 +46,7 @@ struct ButtonItem {
     std::wstring validationError;
     uint64_t stateExpireTick = 0;
     float animationProgress = 0.0f; // 0.0f a 1.0f para animación shimmer durante ejecución
+    bool hotkeyFailed = false;      // M-03: el hotkey no pudo registrarse (badge de aviso)
 };
 
 struct Profile {

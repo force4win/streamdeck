@@ -101,7 +101,7 @@ src/
 |:---|:---|:---|:---|:---|
 | M-01 | Editor Visual de Configuración (config.json GUI) | 🔴 Alta | ✅ COMPLETADA | — |
 | M-02 | Drag & Drop para Reordenar Botones | 🟡 Media | ✅ COMPLETADA | — |
-| M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | 🔲 PENDIENTE | — |
+| M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | ✅ COMPLETADA | — |
 | M-04 | Icono en System Tray con Minimización | 🟡 Media | 🔲 PENDIENTE | — |
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | 🔲 PENDIENTE | M-01 |
@@ -439,11 +439,29 @@ Implementar una función `ParseHotkey(const std::wstring& str, UINT& outModifier
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `src/core/HotkeyManager.h`  
+> - `src/core/HotkeyManager.cpp`  
+> 
+> **Archivos modificados:**  
+> - `CMakeLists.txt` (agregado `src/core/HotkeyManager.cpp` a SOURCES)  
+> - `src/core/Types.h` (`ButtonItem::hotkey` y flag de runtime `ButtonItem::hotkeyFailed`)  
+> - `src/core/ConfigLoader.cpp` (parseo del campo `"hotkey"`)  
+> - `src/core/ConfigWriter.cpp` (serialización de `"hotkey"`, omitido si está vacío)  
+> - `src/ui/MainWindow.h/.cpp` (miembro `m_hotkeyManager`, método `RegisterHotkeys()`, manejo de `WM_HOTKEY`, re-registro en `Initialize`, `SelectProfile`, `ReloadConfiguration` y tras un drag & drop; desregistro en `WM_DESTROY`)  
+> - `src/ui/GridEngine.cpp` (badge de aviso `⚠ HK` en ámbar cuando el hotkey no pudo registrarse)  
+> - `src/ui/ConfigDialog.cpp` (campo "Atajo global" con botones `[Grabar]` / `[Quitar]` que capturan la siguiente combinación pulsada)  
+> - `assets/config.json` (ejemplo `"hotkey": "Ctrl+Alt+T"` en el botón Terminal)  
+> 
+> **Notas:**  
+> - `HotkeyManager::ParseHotkey` acepta `Ctrl/Control`, `Alt`, `Shift`, `Win/Windows` + una tecla: `A-Z`, `0-9`, `F1-F24`, `Num0-Num9`, `Insert/Ins`, `Delete/Del`, `Home`, `End`, `PgUp/PageUp`, `PgDn/PageDown`, flechas (`Up/Down/Left/Right`), `Space`, `Tab`, `Enter`, `Esc`, `Backspace`, `PrintScreen`, `Pause`, `ScrollLock`, teclas numéricas (`NumAdd`, ...) y multimedia (`MediaPlayPause`, `VolumeUp`, ...). Sin distinción de mayúsculas. `FormatHotkey`/`Normalize` generan la forma canónica (`Ctrl+Alt+Shift+Win+Tecla`).
+> - Se registran solo los hotkeys del perfil activo (ids `0x0100 + índiceBotón`, con `MOD_NOREPEAT`); al cambiar de perfil se desregistran y se registran los del nuevo. Límite de 100.
+> - Si `RegisterHotKey` falla (combinación ocupada por otra app o duplicada) se escribe en el log, se marca `hotkeyFailed` y la barra de estado muestra cuántos fallaron.
+> - Mientras el Editor Visual está abierto se liberan los hotkeys, para poder grabar combinaciones ya asignadas; se vuelven a registrar al cerrarlo.
+> - La grabación usa un EDIT de solo lectura con subclase (`SetWindowSubclass`) que responde `DLGC_WANTALLKEYS` para que `IsDialogMessage` no se coma Tab/Enter/Alt. `Esc` cancela.
+> - `ReloadConfiguration()` ahora conserva el perfil activo (antes volvía siempre al primero).
 
 ---
 

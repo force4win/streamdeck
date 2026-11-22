@@ -21,6 +21,7 @@ ButtonItem ParseButtonItem(const json& jb) {
     item.iconPath = utils::Utf8ToWide(jb.value("icon", ""));
     item.badge = utils::Utf8ToWide(jb.value("badge", ""));
     item.accentColor = utils::Utf8ToWide(jb.value("accent", ""));
+    item.hotkey = utils::Utf8ToWide(jb.value("hotkey", ""));
 
     if (jb.contains("action") && jb["action"].is_object()) {
         const auto& ja = jb["action"];
