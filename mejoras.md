@@ -129,7 +129,7 @@ src/
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | ✅ COMPLETADA | M-03, M-04 |
 | M-18 | Recarga Automática de config.json | 🟡 Media | ✅ COMPLETADA | — |
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | ✅ COMPLETADA | M-01 |
-| M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | ✅ COMPLETADA | — |
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
@@ -1359,7 +1359,20 @@ Soltar archivos, accesos directos o carpetas sobre el panel para crear botones a
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `src/core/ButtonFactory.h/.cpp` (`FromPath()`: ruta → botón con tipo, etiqueta, insignia, icono e id único `drop_<n>`)  
+>
+> **Archivos modificados:**  
+> - `src/ui/MainWindow.h/.cpp` (`DragAcceptFiles`, `ChangeWindowMessageFilterEx` para permitir el arrastre si la app está elevada, `WM_DROPFILES` → `OnDropFiles()`: añade los botones al perfil activo, guarda, recarga y muestra la última página)  
+> - `CMakeLists.txt` (nueva fuente)  
+>
+> **Notas:**  
+> - `.exe`/`.com` → `exec` visible (icono extraído del ejecutable); `.bat`/`.cmd` → `batch` visible; accesos directos, `.url`, carpetas, unidades y documentos → `open` con el icono que les asigna Windows.
+> - Insignia automática: `APP`, la extensión en mayúsculas o `DIR`.
+> - Con M-24, si la rejilla está llena los botones nuevos pasan a una página nueva y el panel salta a ella.
+> - La lógica se separó en `ButtonFactory` (núcleo) para poder probarla sin interfaz. Verificado con rutas reales (exe, bat, carpeta, documento, unidad `C:\`) y renderizando el `config.json` resultante en una copia aislada. El arrastre real desde el Explorador no se automatizó (requiere mover el ratón del usuario); conviene comprobarlo a mano.
 
 ---
 

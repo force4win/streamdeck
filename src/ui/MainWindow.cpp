@@ -6,6 +6,8 @@
 #include "core/SettingsManager.h"
 #include "core/Logger.h"
 #include "core/ProfileIO.h"
+#include "core/ButtonFactory.h"
+#include <set>
 #include "exec/ProcessLauncher.h"
 #include "exec/ActionRunner.h"
 #include <memory>
@@ -218,6 +220,13 @@ bool MainWindow::Initialize(bool startHidden) {
         Logger::Instance().Error("Fallo CreateWindowExW.");
         return false;
     }
+
+    // M-20: aceptar archivos arrastrados desde el Explorador
+    DragAcceptFiles(m_hwnd, TRUE);
+    // Si la app se ejecuta elevada, permitir el arrastre desde un Explorador sin privilegios (UIPI)
+    ChangeWindowMessageFilterEx(m_hwnd, WM_DROPFILES, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(m_hwnd, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(m_hwnd, 0x0049 /* WM_COPYGLOBALDATA */, MSGFLT_ALLOW, nullptr);
 
     // M-14: ajustar el tamaño físico al DPI del monitor donde se creó la ventana
     UpdateDpiScale();
@@ -549,6 +558,10 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             OnMouseMove(pt);
             return 0;
         }
+
+        case WM_DROPFILES:
+            OnDropFiles(reinterpret_cast<HDROP>(wParam)); // M-20
+            return 0;
 
         case WM_MOUSEWHEEL: {
             // M-24: la rueda cambia de página
@@ -1154,6 +1167,50 @@ void MainWindow::SetPage(int page) {
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
     m_statusMessage = L"Página " + std::to_wstring(page + 1) + L" de " + std::to_wstring(count);
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+// ==========================================
+// M-20: Crear botones soltando archivos
+// ==========================================
+void MainWindow::OnDropFiles(HDROP drop) {
+    if (m_config.profiles.empty() || m_config.activeProfileIndex < 0) {
+        DragFinish(drop);
+        return;
+    }
+
+    std::set<std::string> usedIds;
+    for (const auto& prof : m_config.profiles) {
+        for (const auto& btn : prof.buttons) usedIds.insert(btn.id);
+    }
+
+    std::vector<ButtonItem> created;
+    UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    for (UINT i = 0; i < count; ++i) {
+        UINT len = DragQueryFileW(drop, i, nullptr, 0);
+        std::wstring path(len + 1, L'\0');
+        DragQueryFileW(drop, i, path.data(), len + 1);
+        path.resize(len);
+        if (!path.empty()) created.push_back(ButtonFactory::FromPath(path, usedIds));
+    }
+    DragFinish(drop);
+    if (created.empty()) return;
+
+    auto& buttons = m_config.profiles[m_config.activeProfileIndex].buttons;
+    for (auto& btn : created) buttons.push_back(std::move(btn));
+
+    if (!ConfigWriter::WriteToFile(m_configPath, m_config)) {
+        m_statusMessage = L"Error al guardar los botones creados (ver log)";
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
+    MarkConfigWritten(); // M-18
+    Logger::Instance().Info("Botones creados por arrastre: " + std::to_string(created.size()));
+
+    ReloadConfiguration();                  // valida rutas e iconos de los botones nuevos
+    SetPage(m_config.PageCount() - 1);      // M-24: mostrar la página donde quedaron
+    m_statusMessage = L"✓ " + std::to_wstring(created.size()) +
+                      (created.size() == 1 ? L" botón creado" : L" botones creados") + L" (clic derecho → Editar para ajustarlos)";
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 

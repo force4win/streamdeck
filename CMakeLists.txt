@@ -28,6 +28,7 @@ set(SOURCES
     src/core/SettingsManager.cpp
     src/core/HotkeyManager.cpp
     src/core/ProfileIO.cpp
+    src/core/ButtonFactory.cpp
     src/exec/ProcessLauncher.cpp
     src/exec/KeySender.cpp
     src/exec/ActionRunner.cpp

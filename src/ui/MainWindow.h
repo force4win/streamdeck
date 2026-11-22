@@ -54,6 +54,7 @@ private:
     void ToggleAlwaysOnTop();
     void SelectProfile(int profileIndex);
     void SetPage(int page);              // M-24
+    void OnDropFiles(HDROP drop);        // M-20
     int HitTestAbsolute(POINT pt) const; // M-24: índice real del botón bajo el punto (-1 si ninguno)
     void ApplyWindowLayout();
     void EnsureWindowOnScreen(); // M-13: recoloca el panel si quedó fuera de los monitores
