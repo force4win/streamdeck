@@ -132,7 +132,7 @@ src/
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
-| M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | 🔲 PENDIENTE | — |
 | M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | 🔲 PENDIENTE | M-25 |
@@ -1466,7 +1466,18 @@ Evitar ejecuciones accidentales de botones peligrosos (apagar, borrar, scripts d
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` (campo `confirm` del botón; solo se escribe si es `true`)  
+> - `src/ui/MainWindow.h/.cpp` (`m_confirmOpen`; en `TriggerButton()` se pregunta antes de ejecutar, con "No" por defecto; tras el diálogo se comprueba que el botón sigue siendo el mismo; la recarga automática se pausa mientras el diálogo está abierto)  
+> - `src/ui/GridEngine.cpp` (insignia `⚠` por defecto si el botón pide confirmación y no tiene otra)  
+> - `src/ui/ConfigDialog.cpp` (casilla "Pedir confirmación" junto a "Ocultar ventana al ejecutar")  
+>
+> **Notas:**  
+> - Aplica igual al clic y a los atajos globales. Mientras hay una confirmación abierta se ignoran otras pulsaciones.
+> - Verificado con un botón `keys` + `confirm: true` sobre un Bloc de notas: "No" → no se escribe nada y el pie muestra "Acción cancelada"; "Sí" → el texto llega a la ventana que tenía el foco.
 
 ---
 

@@ -93,6 +93,7 @@ ButtonItem ParseButtonItem(const json& jb) {
     item.badge = utils::Utf8ToWide(jb.value("badge", ""));
     item.accentColor = utils::Utf8ToWide(jb.value("accent", ""));
     item.hotkey = utils::Utf8ToWide(jb.value("hotkey", ""));
+    item.confirm = jb.value("confirm", false); // M-23
 
     if (jb.contains("action") && jb["action"].is_object()) {
         const auto& ja = jb["action"];

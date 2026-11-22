@@ -94,6 +94,7 @@ enum ControlIds : int {
     IDC_EDIT_BTN_OFFPATH,
     IDC_BTN_BROWSE_OFFPATH,
     IDC_CHECK_BTN_DEFAULTON,
+    IDC_CHECK_BTN_CONFIRM,  // M-23
 
     // Bottom Bar
     IDC_BTN_PREVIEW = 400,
@@ -177,6 +178,7 @@ struct DialogState {
     HWND hEditBtnOffPath = nullptr;
     HWND hBtnBrowseOffPath = nullptr;
     HWND hCheckBtnDefaultOn = nullptr;
+    HWND hCheckBtnConfirm = nullptr; // M-23
 
     // Status label
     HWND hLabelStatus = nullptr;
@@ -579,6 +581,7 @@ void SaveCurrentButtonDetail(DialogState& state) {
 
     // M-03: Hotkey (normalizado; vacío si no es válido)
     btn.hotkey = HotkeyManager::Normalize(GetWindowTextString(state.hEditBtnHotkey));
+    btn.confirm = (SendMessageW(state.hCheckBtnConfirm, BM_GETCHECK, 0, 0) == BST_CHECKED); // M-23
 }
 
 void RefreshButtonsList(DialogState& state) {
@@ -655,6 +658,7 @@ void RefreshButtonsList(DialogState& state) {
         SetWindowTextW(state.hEditBtnWorkDir, mainAction.workDir.c_str());
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, mainAction.hidden ? BST_CHECKED : BST_UNCHECKED, 0);
         SetWindowTextW(state.hEditBtnHotkey, btn.hotkey.c_str());
+        SendMessageW(state.hCheckBtnConfirm, BM_SETCHECK, btn.confirm ? BST_CHECKED : BST_UNCHECKED, 0); // M-23
     } else {
         SetWindowTextW(state.hEditBtnLabel, L"");
         SetWindowTextW(state.hEditBtnSubLabel, L"");
@@ -668,6 +672,7 @@ void RefreshButtonsList(DialogState& state) {
         SetWindowTextW(state.hEditBtnWorkDir, L"");
         SendMessageW(state.hCheckBtnHidden, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowTextW(state.hEditBtnHotkey, L"");
+        SendMessageW(state.hCheckBtnConfirm, BM_SETCHECK, BST_UNCHECKED, 0);
         SetWindowTextW(state.hEditBtnOffPath, L"");
         SendMessageW(state.hCheckBtnDefaultOn, BM_SETCHECK, BST_UNCHECKED, 0);
         UpdateActionTypeFields(state, 0);
@@ -946,7 +951,9 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             pState->hBtnBrowseWorkDir = AddTab2(CreateWindowExW(0, L"BUTTON", L"Examinar...", WS_CHILD, 605, by, 80, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE_WORKDIR), cs->hInstance, nullptr));
 
             by += 28;
-            pState->hCheckBtnHidden = AddTab2(CreateWindowExW(0, L"BUTTON", L"Ocultar ventana de consola al ejecutar", WS_CHILD | BS_AUTOCHECKBOX, 345, by, 300, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_HIDDEN), cs->hInstance, nullptr));
+            pState->hCheckBtnHidden = AddTab2(CreateWindowExW(0, L"BUTTON", L"Ocultar ventana al ejecutar", WS_CHILD | BS_AUTOCHECKBOX, 345, by, 205, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_HIDDEN), cs->hInstance, nullptr));
+            // M-23: confirmación antes de ejecutar
+            pState->hCheckBtnConfirm = AddTab2(CreateWindowExW(0, L"BUTTON", L"Pedir confirmación", WS_CHILD | BS_AUTOCHECKBOX, 555, by, 135, 20, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_BTN_CONFIRM), cs->hInstance, nullptr));
 
             // M-03: Atajo de teclado global
             by += 28;

@@ -816,7 +816,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
                               : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF")
                               : ((btn.badge.empty() && btn.action.type == ActionType::Multi)
-                                    ? L"×" + std::to_wstring(btn.steps.size()) : btn.badge)); // M-16
+                                    ? L"×" + std::to_wstring(btn.steps.size())                   // M-16
+                                    : ((btn.badge.empty() && btn.confirm) ? std::wstring(L"⚠") : btn.badge))); // M-23
         if (!badgeStr.empty()) {
             float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
             Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);

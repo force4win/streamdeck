@@ -57,6 +57,7 @@ struct ButtonItem {
     std::wstring badge;
     std::wstring accentColor; // "blue", "emerald", "amber", "rose", "cyan", "purple", "orange"
     std::wstring hotkey;      // M-03: atajo global, ej. L"Ctrl+Alt+T" (vacío = sin hotkey)
+    bool confirm = false;     // M-23: pedir confirmación antes de ejecutar
     ButtonAction action;          // action.type == Toggle -> usar toggleAction
     ToggleAction toggleAction;    // M-05
     std::vector<MultiStep> steps; // M-16: pasos si action.type == Multi

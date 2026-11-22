@@ -69,6 +69,9 @@ json SerializeButtonItem(const ButtonItem& item) {
     if (!item.hotkey.empty()) {
         jb["hotkey"] = utils::WideToUtf8(item.hotkey);
     }
+    if (item.confirm) {
+        jb["confirm"] = true; // M-23
+    }
 
     if (item.action.type == ActionType::Toggle) {
         // M-05: conmutador con sub-acciones

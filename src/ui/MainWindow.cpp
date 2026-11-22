@@ -947,9 +947,32 @@ void MainWindow::TriggerButton(int index, bool fromHotkey) {
     auto& buttons = m_config.CurrentButtons();
     if (index < 0 || index >= static_cast<int>(buttons.size())) return;
 
-    auto& btn = buttons[index];
-    if (btn.state == ButtonState::Executing || btn.running) return;
+    if (m_confirmOpen) return; // M-23: ya hay una confirmación pendiente
+    if (buttons[index].state == ButtonState::Executing || buttons[index].running) return;
 
+    // M-23: confirmación opcional (botones peligrosos)
+    if (buttons[index].confirm && buttons[index].isValid) {
+        const std::string idBefore = buttons[index].id;
+        const int profileBefore = m_config.activeProfileIndex;
+        std::wstring label = buttons[index].label.empty() ? L"este botón" : buttons[index].label;
+        m_confirmOpen = true;
+        int answer = MessageBoxW(m_hwnd, (L"¿Ejecutar «" + label + L"»?").c_str(), L"Confirmar acción",
+                                 MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND);
+        m_confirmOpen = false;
+        if (answer != IDYES) {
+            m_statusMessage = L"Acción cancelada: " + label;
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+            return;
+        }
+        // La configuración pudo cambiar mientras el diálogo estaba abierto
+        auto& current = m_config.CurrentButtons();
+        if (m_config.activeProfileIndex != profileBefore || index >= static_cast<int>(current.size()) ||
+            current[index].id != idBefore) {
+            return;
+        }
+    }
+
+    auto& btn = m_config.CurrentButtons()[index];
     std::wstring errorMsg;
     bool ok = false;
 
@@ -1297,7 +1320,7 @@ void MainWindow::MarkConfigWritten() {
 }
 
 void MainWindow::CheckConfigFileChanged() {
-    if (m_editorOpen || m_dragging) return;
+    if (m_editorOpen || m_dragging || m_confirmOpen) return;
     unsigned long long stamp = ReadConfigStamp();
     if (stamp == 0 || stamp == m_configStamp) {
         m_pendingStamp = 0;

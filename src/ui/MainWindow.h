@@ -114,6 +114,7 @@ private:
     bool m_exiting = false;
     bool m_isolated = false;
     bool m_editorOpen = false;                 // M-18: no recargar mientras el Editor Visual está abierto
+    bool m_confirmOpen = false;                // M-23: diálogo de confirmación abierto
     unsigned long long m_configStamp = 0;      // M-18: última versión conocida de config.json
     unsigned long long m_pendingStamp = 0;     // M-18: cambio detectado pendiente de estabilizarse
     double m_scale = 1.0; // M-14: (DPI / 96) × window.uiScale
