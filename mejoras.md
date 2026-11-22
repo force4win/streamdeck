@@ -117,6 +117,26 @@ src/
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | ✅ COMPLETADA | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | ✅ COMPLETADA | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | ✅ COMPLETADA | M-04 |
+| M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | 🔲 PENDIENTE | — |
+| M-12 | Rotación de streamdeck.log | 🟡 Media | 🔲 PENDIENTE | — |
+| M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | 🔲 PENDIENTE | — |
+| M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | 🔲 PENDIENTE | — |
+| M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | 🔲 PENDIENTE | M-03 |
+| M-16 | Multi-Acción / Macros (multi) | 🟡 Media | 🔲 PENDIENTE | M-15 |
+| M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | 🔲 PENDIENTE | M-03, M-04 |
+| M-18 | Recarga Automática de config.json | 🟡 Media | 🔲 PENDIENTE | — |
+| M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | 🔲 PENDIENTE | M-01 |
+| M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
+| M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-24 | Páginas dentro de un Perfil | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-25 | Tests Unitarios del Núcleo | 🟡 Media | 🔲 PENDIENTE | — |
+| M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | 🔲 PENDIENTE | M-25 |
+| M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | 🔲 PENDIENTE | M-06 |
 
 ---
 
@@ -750,3 +770,656 @@ El valor registrado debe ser la **ruta absoluta completa** al ejecutable `Stream
 > - Solo se usa `HKEY_CURRENT_USER`: no requiere permisos de administrador.
 > - Verificado el arranque oculto con `--tray` (sin ventana visible, icono en bandeja). La escritura real en el registro no se probó automáticamente para no modificar el inicio de Windows del equipo de desarrollo.
 
+---
+
+## M-08: Temas Visuales Completos (paleta por tema)
+
+### Objetivo
+
+Que los temas `obsidian`, `cyber` y `titanium` se distingan claramente. Hasta ahora solo cambiaban el degradado del fondo (casi idéntico entre temas) y el borde de 1 px; cabecera, pestañas, botones, insignias, textos y pie usaban colores fijos.
+
+### Diseño de Interfaz
+
+| Tema | Aspecto |
+|:---|:---|
+| `obsidian` | Gris muy oscuro neutro, pestaña activa índigo, esquinas redondeadas (14 px). |
+| `cyber` | Negro azulado, todo el cromado en cian neón, pestaña activa e insignias magenta, esquinas casi rectas (5 px). |
+| `titanium` | Gris metálico claro, botones plateados con bisel brillante, acento azul acero, esquinas de 10 px. |
+
+Los colores semánticos no dependen del tema: verde ejecutando, rojo error, LED de conmutador, acento de cada botón.
+
+### Especificación Técnica
+
+- `struct ThemePalette` (anónima en `GridEngine.cpp`) con todos los colores de la interfaz + `radius` + `winBorderW`.
+- `GetTheme(name)` devuelve la paleta; `Render()` sustituye todos los colores fijos por campos de la paleta.
+- `DrawTopBevel()` adapta el bisel superior al radio de esquina del tema.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/GridEngine.cpp` | Paleta por tema y uso en todo el renderizado |
+| `MANUAL_USUARIO.md` | Descripción actualizada de los temas |
+
+### Restricciones
+
+- Sin cambios en el formato de `config.json` (`window.theme` ya existía).
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-09: Pestañas de Perfil: Emojis y Ancho Adaptativo
+
+### Objetivo
+
+Corregir dos fallos visibles en la cabecera: el emoji del perfil (`💻`) se dibuja como un cuadrado vacío y los nombres largos ("⚡ Sistema & Tools") se parten en dos líneas.
+
+### Diseño de Interfaz
+
+- El icono del perfil se dibuja a color con la fuente *Segoe UI Emoji* y el nombre con *Segoe UI*.
+- El ancho de cada pestaña se calcula a partir del texto real; si no caben todas, se reparten el espacio disponible y el nombre se recorta con "…" en una sola línea.
+
+### Especificación Técnica
+
+- `GridEngine::GetProfileTabRect()` mide los textos con `Gdiplus::Graphics::MeasureString` sobre un contexto de pantalla (caché por perfil + ancho de ventana).
+- `StringFormatFlagsNoWrap` + `StringTrimmingEllipsisCharacter` en las pestañas.
+- Ancho mínimo 48 px y máximo 160 px por pestaña.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/GridEngine.h/.cpp` | Medición de texto, dibujo del emoji separado del nombre |
+
+### Restricciones
+
+- El hit-test de las pestañas debe usar exactamente los mismos rectángulos que el dibujo.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-10: Variables de Entorno en Rutas y Argumentos
+
+### Objetivo
+
+Permitir `%USERPROFILE%`, `%APPDATA%`, `%LOCALAPPDATA%`, `%TEMP%`, etc. en `path`, `target`, `workDir`, `args` e `icon`, para que los perfiles sean portables entre usuarios y equipos.
+
+### Especificación Técnica
+
+- Nueva función `utils::ExpandEnvVars(const std::wstring&)` basada en `ExpandEnvironmentStringsW`.
+- `utils::ResolvePath()` expande variables antes de resolver la ruta relativa.
+- `ProcessLauncher::Execute()` expande también `args`.
+- La validación (`ConfigLoader::ValidateButtons`) comprueba la ruta ya expandida.
+- `config.json` guarda siempre el texto original (sin expandir).
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/utils/StringUtils.h` | `ExpandEnvVars()`, uso en `ResolvePath()` |
+| `src/exec/ProcessLauncher.cpp` | Expansión de `args` |
+
+### Restricciones
+
+- Una variable inexistente se deja tal cual (comportamiento estándar de Windows).
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-11: `hidden` por Defecto Según el Tipo de Acción
+
+### Objetivo
+
+Hoy `hidden` vale `true` si se omite, de modo que un `exec` sin `hidden` abre los programas sin ventana. Es el error de configuración más común.
+
+### Especificación Técnica
+
+- Valor por defecto: `exec` → `false`; `batch` → `true` (los scripts suelen ejecutarse en silencio).
+- `ConfigLoader::ParseSimpleAction()` aplica el valor por defecto según el tipo.
+- `ConfigWriter` escribe **siempre** `hidden` en acciones `exec`/`batch`, para que el archivo sea explícito y no dependa de valores por defecto.
+- El Editor Visual, al crear un botón nuevo, aplica el mismo criterio al cambiar el tipo de acción.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/ConfigLoader.cpp` | Valor por defecto según tipo |
+| `src/core/ConfigWriter.cpp` | Escritura explícita de `hidden` |
+
+### Restricciones
+
+- Compatibilidad: los `exec` guardados antes por el Editor Visual con `hidden: true` omitían el campo; tras este cambio se abrirán con ventana. Se documenta en el manual.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-12: Rotación de streamdeck.log
+
+### Objetivo
+
+El log crece indefinidamente (el README promete rotación pero no existe). Limitar su tamaño.
+
+### Especificación Técnica
+
+- Antes de escribir, si `streamdeck.log` supera **1 MB**, se renombra a `streamdeck.log.1` (sustituyendo el anterior) y se empieza uno nuevo.
+- La comprobación se hace con `GetFileAttributesExW` dentro del mutex del logger.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Logger.h/.cpp` | Rotación por tamaño |
+
+### Restricciones
+
+- Como máximo 2 archivos (≈ 2 MB en disco).
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-13: Posición de Ventana Válida en Multi-Monitor
+
+### Objetivo
+
+Si se desconecta un monitor, el panel se restaura en coordenadas que ya no existen y queda invisible.
+
+### Especificación Técnica
+
+- En `Initialize()`, comprobar la posición guardada con `MonitorFromRect(..., MONITOR_DEFAULTTONULL)`. Si no hay monitor, centrar en el monitor principal.
+- Además, si el panel queda parcialmente fuera del área de trabajo (`MONITORINFO::rcWork`), desplazarlo hacia dentro.
+- En `WM_DISPLAYCHANGE` repetir la comprobación.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/MainWindow.h/.cpp` | `EnsureWindowOnScreen()` |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-14: Escalado DPI Completo (Per-Monitor V2)
+
+### Objetivo
+
+Con escalado de Windows al 125–200 %, los botones (`buttonSize` en píxeles físicos) quedan pequeños y desproporcionados respecto al texto.
+
+### Especificación Técnica
+
+- Todas las medidas de `config.json` pasan a ser **píxeles lógicos a 96 DPI**.
+- Factor `scale = GetDpiForWindow(hwnd) / 96.0`.
+- `GridEngine::Render()` aplica `Graphics::ScaleTransform(scale, scale)`: el dibujo sigue en coordenadas lógicas. Las fuentes pasan a `UnitPixel` para no escalar dos veces.
+- `MainWindow` convierte las coordenadas del ratón a lógicas (`pt / scale`) antes de cualquier hit-test, y el tamaño de la ventana se calcula multiplicando por `scale`.
+- `WM_DPICHANGED`: recalcular la escala y aplicar el rectángulo sugerido por Windows.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/GridEngine.h/.cpp` | Parámetro de escala, fuentes en píxeles |
+| `src/ui/MainWindow.h/.cpp` | `m_dpiScale`, conversión de coordenadas, `WM_DPICHANGED` |
+
+### Restricciones
+
+- A 100 % el resultado debe ser idéntico al actual.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-15: Acción "Enviar Teclas" (keys)
+
+### Objetivo
+
+Nuevo tipo de acción que simula pulsaciones de teclado en la aplicación activa: silenciar Teams/Zoom, controlar OBS, atajos de edición o escribir texto predefinido.
+
+### Diseño de Interfaz
+
+```json
+"action": { "type": "keys", "keys": "Ctrl+Shift+M" }
+"action": { "type": "keys", "keys": "Ctrl+C, Alt+Tab, Ctrl+V" }
+"action": { "type": "keys", "text": "Saludos cordiales,\nÁlvaro" }
+```
+
+- `keys`: una o varias combinaciones separadas por comas (misma sintaxis que los hotkeys de M-03), pulsadas en orden.
+- `text`: texto literal que se escribe carácter a carácter (Unicode). Si existen ambos, primero `keys` y después `text`.
+- Editor Visual: tipo "Enviar teclas (keys)"; el campo de ruta pasa a ser "Teclas o texto". Un texto que no sea una secuencia de teclas válida se guarda como `text`.
+
+### Especificación Técnica
+
+- Nuevo módulo `src/exec/KeySender.h/.cpp`: `ParseKeySequence()`, `SendKeySequence()`, `SendText()` con `SendInput` (`KEYEVENTF_UNICODE` para texto, `KEYEVENTF_EXTENDEDKEY` para flechas/navegación).
+- **Foco:** al pulsar el botón con el ratón el panel se activa, así que las teclas irían al panel. `MainWindow` registra la última ventana externa en primer plano con `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` y, antes de enviar, la reactiva con `SetForegroundWindow`.
+- **Hotkeys:** si la acción se dispara con un atajo global, se espera (máx. 1 s) a que el usuario suelte los modificadores físicos (`GetAsyncKeyState`) para que no se mezclen.
+- El envío se hace en un hilo de trabajo para no bloquear la interfaz.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/exec/KeySender.h/.cpp` | **Nuevo** |
+| `src/core/Types.h` | `ActionType::Keys`, campos `keys`, `text` en `ButtonAction` |
+| `src/core/ConfigLoader.cpp`, `ConfigWriter.cpp` | Lectura/escritura/validación |
+| `src/exec/ProcessLauncher.cpp` | Despacho del tipo `keys` |
+| `src/ui/MainWindow.cpp` | Seguimiento de la ventana activa |
+| `src/ui/ConfigDialog.cpp`, `GridEngine.cpp` | Editor y glifo de respaldo (teclado) |
+
+### Restricciones
+
+- Windows no permite enviar teclas a aplicaciones con más privilegios (UIPI) salvo que Stream Deck Virtual también se ejecute como administrador.
+- Las sub-acciones de un conmutador pueden ser de tipo `keys`.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-16: Multi-Acción / Macros (multi)
+
+### Objetivo
+
+Un botón que ejecuta varias acciones en secuencia, con pausas opcionales.
+
+### Diseño de Interfaz
+
+```json
+"action": {
+  "type": "multi",
+  "steps": [
+    { "type": "exec", "path": "C:\\...\\Code.exe", "hidden": false },
+    { "type": "open", "target": "https://github.com", "delayMs": 500 },
+    { "type": "keys", "keys": "Win+Up", "delayMs": 1500 }
+  ],
+  "stopOnError": true
+}
+```
+
+- `delayMs` (0–60000): espera **antes** de ese paso.
+- `stopOnError` (por defecto `true`): si un paso falla, no se ejecutan los siguientes.
+- Editor Visual: tipo "Multi-acción (multi)". Muestra un resumen de los pasos (solo lectura) y conserva los pasos al guardar; se editan en `config.json`.
+
+### Especificación Técnica
+
+- `Types.h`: `ActionType::Multi`, `struct MultiStep { ButtonAction action; int delayMs; }`, `std::vector<MultiStep> steps` y `bool stopOnError` en `ButtonItem`.
+- Los pasos pueden ser `exec`, `batch`, `open` o `keys` (no `toggle` ni `multi`).
+- Ejecución en un hilo de trabajo; el resultado final se notifica a la ventana con `PostMessage` (`WM_APP + 2`) para mostrar error en el botón y en el pie.
+- Validación de cada paso con prefijo `Paso N: `.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` | Tipo y (de)serialización |
+| `src/ui/MainWindow.cpp` | Ejecución asíncrona y resultado |
+| `src/ui/ConfigDialog.cpp`, `GridEngine.cpp` | Editor (resumen) y glifo |
+| `src/core/ProfileIO.cpp` | Empaquetar iconos/scripts de los pasos al exportar |
+
+### Restricciones
+
+- Mientras la macro se ejecuta, el botón muestra el estado "ejecutando" y no acepta nuevas pulsaciones.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-17: Atajo Global para Mostrar/Ocultar el Panel
+
+### Objetivo
+
+Mostrar u ocultar el panel desde cualquier aplicación con un atajo de teclado.
+
+### Diseño de Interfaz
+
+- `"window": { "toggleHotkey": "Ctrl+Alt+S" }` (vacío = desactivado).
+- Si el panel está oculto o detrás de otras ventanas, el atajo lo muestra y lo trae al frente; si está visible y en primer plano, lo oculta en la bandeja.
+- Editor Visual, pestaña 1: campo "Atajo mostrar/ocultar panel" con **[Grabar]** / **[Quitar]**.
+
+### Especificación Técnica
+
+- Id de hotkey reservado `0x00FF` (fuera del rango de botones `0x0100+`).
+- Se registra en `RegisterHotkeys()` junto con los del perfil, y se libera mientras el editor está abierto.
+- Si no se puede registrar, aviso en el pie y en el log.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` | `window.toggleHotkey` |
+| `src/core/HotkeyManager.h/.cpp` | Registro del atajo del panel |
+| `src/ui/MainWindow.cpp` | `TogglePanelVisibility()` |
+| `src/ui/ConfigDialog.cpp` | Campo de captura reutilizando la grabación de M-03 |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-18: Recarga Automática de config.json
+
+### Objetivo
+
+Aplicar los cambios de `config.json` al guardarlo en cualquier editor de texto, sin pulsar "Recargar".
+
+### Especificación Técnica
+
+- Temporizador de 1 s que compara la fecha de modificación de `config.json` (`GetFileAttributesExW`).
+- Si cambió, espera a que el archivo esté estable (dos lecturas iguales) y recarga.
+- Las escrituras propias (Editor Visual, reordenar, importar) actualizan la fecha conocida para no provocar una recarga extra.
+- En recarga automática, un error de sintaxis **no** abre un cuadro de diálogo: se muestra en el pie (`⚠ config.json tiene errores: ...`) y se mantiene la configuración anterior.
+- No se recarga mientras el Editor Visual está abierto o hay un arrastre en curso.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/MainWindow.h/.cpp` | Temporizador, `ReloadConfiguration(bool silent)` |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-19: Editar un Botón desde su Menú Contextual
+
+### Objetivo
+
+Clic derecho sobre un botón → **"Editar «Etiqueta»..."** abre el Editor Visual directamente en ese botón. Sobre un hueco vacío → **"Añadir botón aquí..."**.
+
+### Especificación Técnica
+
+- `ConfigDialog::Show()` recibe opciones de apertura: pestaña inicial, perfil y botón a seleccionar, y si debe crear un botón nuevo.
+- `OnRButtonUp()` hace hit-test del botón bajo el cursor y añade las entradas al principio del menú.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/ConfigDialog.h/.cpp` | `struct ConfigDialogOptions` |
+| `src/ui/MainWindow.h/.cpp` | Entradas de menú y comandos `CmdEditButton`, `CmdAddButtonHere` |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-20: Crear Botones Arrastrando Archivos desde el Explorador
+
+### Objetivo
+
+Soltar archivos, accesos directos o carpetas sobre el panel para crear botones automáticamente.
+
+### Diseño de Interfaz
+
+| Elemento soltado | Botón creado |
+|:---|:---|
+| `.exe` / `.com` | `exec` con `hidden: false`; el icono se extrae del ejecutable |
+| `.bat` / `.cmd` | `batch` con `hidden: false` |
+| `.lnk`, `.url`, carpetas, documentos | `open` |
+
+- Etiqueta = nombre del archivo sin extensión. Si se sueltan varios, se crea uno por archivo.
+- Los botones se añaden al final del perfil activo; si no hay huecos libres se avisa (o se crea en una página nueva si M-24 está implementada).
+- Se guarda en `config.json` y se muestra `✓ N botón(es) creado(s)` en el pie.
+
+### Especificación Técnica
+
+- `DragAcceptFiles(hwnd, TRUE)` + `WM_DROPFILES` (`DragQueryFileW`).
+- Ids únicos `drop_<n>`.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/MainWindow.h/.cpp` | `OnDropFiles()` |
+
+### Restricciones
+
+- Si la app se ejecuta como administrador, Windows bloquea el arrastre desde un Explorador sin privilegios (UIPI).
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-21: Control de Audio (volumen y silencio)
+
+### Objetivo
+
+Nuevo tipo de acción `audio` para controlar el volumen del sistema y el micrófono, con el estado real reflejado en el botón.
+
+### Diseño de Interfaz
+
+```json
+"action": { "type": "audio", "command": "mute" }
+"action": { "type": "audio", "command": "volumeUp", "step": 5 }
+```
+
+| `command` | Efecto | Indicador en el botón |
+|:---|:---|:---|
+| `mute` | Silencia/activa la salida | LED + insignia `MUTE` / volumen actual |
+| `micMute` | Silencia/activa el micrófono predeterminado | LED + insignia `MIC OFF` / `MIC` |
+| `volumeUp` / `volumeDown` | Sube/baja `step` % (1–50, por defecto 5) | Insignia con el volumen actual |
+| `volumeSet` | Fija el volumen a `level` % | Insignia con el volumen actual |
+
+### Especificación Técnica
+
+- Nuevo módulo `src/exec/AudioController.h/.cpp` con Core Audio (`IMMDeviceEnumerator`, `IAudioEndpointVolume`), dispositivo predeterminado `eRender` / `eCapture`, rol `eMultimedia` / `eCommunications`.
+- El estado se refresca con el temporizador de estadísticas (2 s) e inmediatamente tras cada acción.
+- Editor Visual: tipo "Control de audio (audio)" con desplegable de comando.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/exec/AudioController.h/.cpp` | **Nuevo** |
+| `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` | Tipo `audio` |
+| `src/ui/MainWindow.cpp`, `GridEngine.cpp`, `ConfigDialog.cpp` | Ejecución, indicadores y editor |
+| `CMakeLists.txt` | Enlazar `uuid` |
+
+### Restricciones
+
+- Cambiar el dispositivo de salida predeterminado requiere API no documentada: fuera de alcance.
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-22: Cambio Automático de Perfil por Aplicación Activa
+
+### Objetivo
+
+Activar un perfil automáticamente al pasar a cierta aplicación (por ejemplo "Código" al enfocar VS Code).
+
+### Diseño de Interfaz
+
+```json
+{ "id": "dev", "name": "Dev & Code", "autoSwitch": ["Code.exe", "WindowsTerminal.exe"], ... }
+```
+
+- Se compara el nombre del ejecutable de la ventana en primer plano (sin distinguir mayúsculas).
+- Si ninguna regla coincide, se mantiene el perfil actual.
+- `window.autoSwitchProfiles` (por defecto `true`) permite desactivar la función globalmente.
+- Editor Visual, pestaña Perfiles: campo "Apps que activan este perfil (separadas por comas)".
+
+### Especificación Técnica
+
+- Reutiliza el `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` de M-15.
+- Nombre del proceso con `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `QueryFullProcessImageNameW`.
+- Se ignoran las ventanas del propio proceso.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` | `autoSwitch`, `window.autoSwitchProfiles` |
+| `src/ui/MainWindow.cpp`, `ConfigDialog.cpp` | Lógica y editor |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-23: Confirmación Opcional antes de Ejecutar
+
+### Objetivo
+
+Evitar ejecuciones accidentales de botones peligrosos (apagar, borrar, scripts destructivos).
+
+### Diseño de Interfaz
+
+- Campo `"confirm": true` en el botón.
+- Antes de ejecutar (clic o atajo) aparece: *"¿Ejecutar «Etiqueta»?"* con **Sí / No** (No por defecto).
+- Insignia por defecto `⚠` si el botón no tiene otra.
+- Editor Visual: casilla "Pedir confirmación".
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` | Campo `confirm` |
+| `src/ui/MainWindow.cpp`, `ConfigDialog.cpp` | Diálogo y casilla |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-24: Páginas dentro de un Perfil
+
+### Objetivo
+
+Un perfil puede tener más botones que huecos (`rows × columns`); los sobrantes se reparten en páginas.
+
+### Diseño de Interfaz
+
+- Si hay más de una página, el pie muestra `◀ 1/3 ▶` (clicables) y la rueda del ratón cambia de página.
+- Al cambiar de perfil se vuelve a la página 1.
+- Los atajos globales funcionan para todos los botones del perfil, estén en la página que estén.
+- Reordenar arrastrando funciona dentro de la página visible.
+
+### Especificación Técnica
+
+- `AppConfig::activePage`; índice real = `página × capacidad + hueco`.
+- `GridEngine::Render/HitTestButton` trabajan con el desplazamiento de página.
+- Nuevas zonas de clic en el pie: `GetPagePrevRect()`, `GetPageNextRect()`.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/core/Types.h` | `activePage` y utilidades de página |
+| `src/ui/GridEngine.h/.cpp` | Dibujo y hit-test paginados, indicador en el pie |
+| `src/ui/MainWindow.cpp` | Rueda del ratón, clics en flechas, índices reales |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-25: Tests Unitarios del Núcleo
+
+### Objetivo
+
+Automatizar las comprobaciones que hasta ahora se hacían a mano.
+
+### Especificación Técnica
+
+- Nuevo ejecutable de consola `StreamDeckTests` (sin frameworks externos: macros `CHECK` propias) registrado en CTest.
+- Las fuentes del núcleo se agrupan en una biblioteca estática `sdcore` compartida por la app y los tests.
+- Casos mínimos:
+  - `HotkeyManager::ParseHotkey/Normalize/FormatHotkey` (válidos, inválidos, mayúsculas, espacios).
+  - `KeySender::ParseKeySequence` (M-15).
+  - `utils::ResolvePath`, `ExpandEnvVars`, `IsUrlOrUri`, `Utf8ToWide/WideToUtf8`.
+  - `ConfigLoader` → `ConfigWriter` → `ConfigLoader`: ida y vuelta idéntica, incluidos `toggle`, `keys`, `multi`, `audio`, `confirm`, `autoSwitch`.
+  - Valores por defecto de `hidden` (M-11) y límites de `window`.
+- Ejecución: `ctest --test-dir build --output-on-failure`.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `tests/TestMain.cpp` | **Nuevo** |
+| `CMakeLists.txt` | Biblioteca `sdcore`, objetivo de tests, `enable_testing()` |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-26: Integración Continua (GitHub Actions)
+
+### Objetivo
+
+Compilar y ejecutar los tests en cada push y pull request.
+
+### Especificación Técnica
+
+- `.github/workflows/build.yml` en `windows-latest` con `msys2/setup-msys2` (UCRT64: `gcc`, `cmake`, `ninja`).
+- Pasos: configurar, compilar en Release, `ctest`, publicar `StreamDeckVirtual.exe` + `config.json` + `icons/` + `scripts/` como artefacto.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `.github/workflows/build.yml` | **Nuevo** |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
+
+---
+
+## M-27: ZIP Integrado (miniz) para .sdprofile
+
+### Objetivo
+
+Eliminar la dependencia de PowerShell al exportar/importar perfiles: es lenta (1–2 s) y falla si las políticas de la empresa la restringen.
+
+### Especificación Técnica
+
+- Integrar **miniz** (licencia MIT) mediante `FetchContent`, como `nlohmann/json`.
+- `ProfileIO` crea y extrae el ZIP con `mz_zip_writer_*` / `mz_zip_reader_*` en memoria del proceso.
+- Nombres de archivo en UTF-8 dentro del ZIP; se rechazan entradas con rutas absolutas o `..` (zip-slip).
+- El formato `.sdprofile` no cambia: los paquetes antiguos siguen siendo compatibles.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `CMakeLists.txt` | Dependencia `miniz` |
+| `src/core/ProfileIO.cpp` | Sustitución de PowerShell por miniz |
+
+### Registro de Implementación
+
+> **Estado:** 🔲 PENDIENTE
