@@ -153,6 +153,18 @@
             },
             "defaultState": "off"
           }
+        },
+        {
+          "id": "snip-keys",
+          "label": "Recorte",
+          "subLabel": "Win+Shift+S",
+          "icon": "✂",
+          "badge": "KEYS",
+          "accent": "orange",
+          "action": {
+            "type": "keys",
+            "keys": "Win+Shift+S"
+          }
         }
       ]
     }

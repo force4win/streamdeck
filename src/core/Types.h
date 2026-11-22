@@ -12,6 +12,7 @@ enum class ActionType {
     Batch,
     Open,
     Toggle, // M-05: conmutador con onAction / offAction
+    Keys,   // M-15: enviar pulsaciones de teclado / texto
     Invalid
 };
 
@@ -30,6 +31,8 @@ struct ButtonAction {
     std::wstring args;
     std::wstring workDir;
     bool hidden = true;
+    std::wstring keys;  // M-15: "Ctrl+Shift+M, Alt+Tab"
+    std::wstring text;  // M-15: texto literal a escribir
 };
 
 // M-05: acción conmutadora. Las sub-acciones solo pueden ser exec, batch u open.

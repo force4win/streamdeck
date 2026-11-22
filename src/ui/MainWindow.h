@@ -3,6 +3,7 @@
 #include "core/Types.h"
 #include "ui/IconCache.h"
 #include "core/HotkeyManager.h"
+#include "exec/ActionRunner.h"
 #include <windows.h>
 #include <shellapi.h>
 #include <string>
@@ -39,7 +40,13 @@ private:
     void OnTimer(UINT_PTR timerId);
     void OnCommand(WORD cmdId);
 
-    void TriggerButton(int index);
+    void TriggerButton(int index, bool fromHotkey = false);
+    bool RunButtonAction(const ButtonAction& action, int index, const ButtonItem& btn, bool fromHotkey, std::wstring& outError);
+    HWND KeysTargetWindow(bool fromHotkey) const;       // M-15
+    void OnActionResult(const ActionResult& result);    // M-15 / M-16
+    void OnForegroundChanged(HWND hwnd);                // M-15 / M-22
+    static void CALLBACK WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject,
+                                      LONG idChild, DWORD threadId, DWORD timeMs);
     void ReloadConfiguration();
     void ToggleAlwaysOnTop();
     void SelectProfile(int profileIndex);
@@ -103,6 +110,11 @@ private:
     bool m_exiting = false;
     bool m_isolated = false;
     double m_scale = 1.0; // M-14: (DPI / 96) × window.uiScale
+
+    // M-15: última ventana de otra aplicación que tuvo el foco (destino de las acciones keys)
+    HWINEVENTHOOK m_foregroundHook = nullptr;
+    HWND m_lastExternalForeground = nullptr;
+    static MainWindow* s_instance;
     bool m_trayBalloonShown = false;
     HICON m_iconSmall = nullptr;
     HICON m_iconLarge = nullptr;

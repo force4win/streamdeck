@@ -7,6 +7,8 @@
 #include "core/Logger.h"
 #include "core/ProfileIO.h"
 #include "exec/ProcessLauncher.h"
+#include "exec/ActionRunner.h"
+#include <memory>
 #include "utils/StringUtils.h"
 #include "utils/SystemStats.h"
 #include <windowsx.h>
@@ -129,6 +131,8 @@ static POINT FitToWorkArea(POINT pos, SIZE size) {
     return fitted;
 }
 
+MainWindow* MainWindow::s_instance = nullptr;
+
 bool MainWindow::Initialize(bool startHidden) {
     m_iconCache.Init();
 
@@ -234,6 +238,13 @@ bool MainWindow::Initialize(bool startHidden) {
 
     // M-03: Registrar hotkeys globales del perfil activo
     RegisterHotkeys();
+
+    // M-15: seguir la ventana activa de otras aplicaciones (destino de las acciones "keys")
+    s_instance = this;
+    m_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+                                       &MainWindow::WinEventProc, 0, 0,
+                                       WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    OnForegroundChanged(GetForegroundWindow());
 
     // M-04: Icono en la bandeja del sistema
     AddTrayIcon();
@@ -585,7 +596,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             // M-03: Atajo global -> disparar botón del perfil activo
             int index = m_hotkeyManager.ButtonIndexFromId(static_cast<int>(wParam));
             if (index >= 0) {
-                TriggerButton(index);
+                TriggerButton(index, true);
             }
             return 0;
         }
@@ -610,7 +621,19 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             EnsureWindowOnScreen();
             return 0;
 
+        case ActionRunner::kResultMessage: {
+            // M-15 / M-16: resultado de una acción ejecutada en un hilo de trabajo
+            std::unique_ptr<ActionResult> result(reinterpret_cast<ActionResult*>(lParam));
+            if (result) OnActionResult(*result);
+            return 0;
+        }
+
         case WM_DESTROY:
+            if (m_foregroundHook) {
+                UnhookWinEvent(m_foregroundHook);
+                m_foregroundHook = nullptr;
+            }
+            s_instance = nullptr;
             m_hotkeyManager.UnregisterAll();
             RemoveTrayIcon();
             SaveWindowState();
@@ -894,7 +917,7 @@ void MainWindow::CancelDrag() {
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
-void MainWindow::TriggerButton(int index) {
+void MainWindow::TriggerButton(int index, bool fromHotkey) {
     auto& buttons = m_config.CurrentButtons();
     if (index < 0 || index >= static_cast<int>(buttons.size())) return;
 
@@ -910,7 +933,7 @@ void MainWindow::TriggerButton(int index) {
         bool nextState = !btn.toggleState;
         const ButtonAction& subAction = nextState ? btn.toggleAction.onAction : btn.toggleAction.offAction;
         m_statusMessage = L"Ejecutando: " + btn.label + (nextState ? L" → ON" : L" → OFF");
-        ok = ProcessLauncher::Execute(subAction, m_baseDir, errorMsg);
+        ok = RunButtonAction(subAction, index, btn, fromHotkey, errorMsg);
         if (ok) {
             btn.toggleState = nextState;
             if (!btn.id.empty()) {
@@ -920,7 +943,7 @@ void MainWindow::TriggerButton(int index) {
         }
     } else if (btn.isValid) {
         m_statusMessage = L"Ejecutando: " + btn.label;
-        ok = ProcessLauncher::Execute(btn.action, m_baseDir, errorMsg);
+        ok = RunButtonAction(btn.action, index, btn, fromHotkey, errorMsg);
     } else {
         errorMsg = btn.validationError;
     }
@@ -936,6 +959,71 @@ void MainWindow::TriggerButton(int index) {
     SetTimer(m_hwnd, kFeedbackTimerId, static_cast<UINT>(kFeedbackTickMs), nullptr);
     SetTimer(m_hwnd, kAnimTimerId, static_cast<UINT>(kAnimTickMs), nullptr);
     InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+bool MainWindow::RunButtonAction(const ButtonAction& action, int index, const ButtonItem& btn,
+                                 bool fromHotkey, std::wstring& outError) {
+    if (!ActionRunner::NeedsWorkerThread(action)) {
+        return ProcessLauncher::Execute(action, m_baseDir, outError);
+    }
+
+    // M-15: acciones que simulan teclado -> hilo de trabajo, resultado vía ActionRunner::kResultMessage
+    RunContext ctx;
+    ctx.baseDir = m_baseDir;
+    ctx.foreground = KeysTargetWindow(fromHotkey);
+    ctx.waitModifiers = fromHotkey;
+
+    ActionResult identity;
+    identity.profileIndex = m_config.activeProfileIndex;
+    identity.buttonIndex = index;
+    identity.buttonId = btn.id;
+
+    ActionRunner::RunAsync(m_hwnd, { RunStep{ action, 0 } }, true, std::move(ctx), identity);
+    return true;
+}
+
+HWND MainWindow::KeysTargetWindow(bool fromHotkey) const {
+    if (fromHotkey) {
+        HWND fg = GetForegroundWindow();
+        DWORD pid = 0;
+        if (fg) GetWindowThreadProcessId(fg, &pid);
+        if (fg && pid != GetCurrentProcessId()) return fg;
+    }
+    return m_lastExternalForeground;
+}
+
+void MainWindow::OnForegroundChanged(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == GetCurrentProcessId()) return;
+    m_lastExternalForeground = hwnd;
+}
+
+void CALLBACK MainWindow::WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject,
+                                       LONG, DWORD, DWORD) {
+    if (event == EVENT_SYSTEM_FOREGROUND && idObject == OBJID_WINDOW && s_instance) {
+        s_instance->OnForegroundChanged(hwnd);
+    }
+}
+
+void MainWindow::OnActionResult(const ActionResult& result) {
+    if (result.profileIndex < 0 || result.profileIndex >= static_cast<int>(m_config.profiles.size())) return;
+    auto& buttons = m_config.profiles[result.profileIndex].buttons;
+    if (result.buttonIndex < 0 || result.buttonIndex >= static_cast<int>(buttons.size())) return;
+    auto& btn = buttons[result.buttonIndex];
+    if (btn.id != result.buttonId) return; // la configuración cambió mientras se ejecutaba
+
+    if (!result.ok) {
+        m_statusMessage = L"Error: " + result.error;
+        if (result.profileIndex == m_config.activeProfileIndex) {
+            btn.state = ButtonState::Error;
+            btn.animationProgress = 0.0f;
+            btn.stateExpireTick = GetTickCount64() + static_cast<uint64_t>(m_config.executingFeedbackMs);
+            SetTimer(m_hwnd, kFeedbackTimerId, static_cast<UINT>(kFeedbackTickMs), nullptr);
+        }
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+    }
 }
 
 void MainWindow::ApplyToggleStates() {

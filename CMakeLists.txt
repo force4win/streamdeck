@@ -29,6 +29,8 @@ set(SOURCES
     src/core/HotkeyManager.cpp
     src/core/ProfileIO.cpp
     src/exec/ProcessLauncher.cpp
+    src/exec/KeySender.cpp
+    src/exec/ActionRunner.cpp
     src/ui/IconCache.cpp
     src/ui/GridEngine.cpp
     src/ui/MainWindow.cpp

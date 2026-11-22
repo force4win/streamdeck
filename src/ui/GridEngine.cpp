@@ -438,6 +438,7 @@ Gdiplus::Color GridEngine::GetAccentColor(const std::wstring& accentName, Action
     if (actionType == ActionType::Batch) return Gdiplus::Color(255, 16, 185, 129); // Emerald
     if (actionType == ActionType::Open) return Gdiplus::Color(255, 14, 165, 233);  // Sky Blue
     if (actionType == ActionType::Toggle) return Gdiplus::Color(255, 245, 158, 11); // Amber (M-05)
+    if (actionType == ActionType::Keys) return Gdiplus::Color(255, 249, 115, 22);   // Orange (M-15)
     return Gdiplus::Color(255, 99, 102, 241);                                     // Indigo Exec
 }
 
@@ -458,6 +459,18 @@ void GridEngine::DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const 
         g.DrawRectangle(&pen, cx - r, cy - r * 0.5f, r * 2.0f, r * 1.25f);
         g.DrawLine(&pen, cx - r, cy - r * 0.5f, cx - r * 0.2f, cy - r * 0.8f);
         g.DrawLine(&pen, cx - r * 0.2f, cy - r * 0.8f, cx + r * 0.2f, cy - r * 0.5f);
+    } else if (type == ActionType::Keys) {
+        // M-15: teclado (cuerpo + teclas)
+        Gdiplus::RectF body(cx - r, cy - r * 0.6f, r * 2.0f, r * 1.2f);
+        DrawRoundedRect(g, body, r * 0.18f, nullptr, &pen);
+        Gdiplus::SolidBrush keyBrush(color);
+        float k = r * 0.22f;
+        for (int row = 0; row < 2; ++row) {
+            for (int col = 0; col < 4; ++col) {
+                g.FillRectangle(&keyBrush, cx - r * 0.72f + col * r * 0.4f, cy - r * 0.36f + row * r * 0.34f, k, k);
+            }
+        }
+        g.FillRectangle(&keyBrush, cx - r * 0.45f, cy + r * 0.3f, r * 0.9f, k * 0.8f);
     } else if (type == ActionType::Toggle) {
         // M-05: interruptor (píldora con perilla)
         Gdiplus::RectF pill(cx - r, cy - r * 0.5f, r * 2.0f, r);

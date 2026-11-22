@@ -124,7 +124,7 @@ src/
 | M-12 | Rotación de streamdeck.log | 🟡 Media | ✅ COMPLETADA | — |
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | ✅ COMPLETADA | — |
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | ✅ COMPLETADA | — |
-| M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | 🔲 PENDIENTE | M-03 |
+| M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | ✅ COMPLETADA | M-03 |
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | 🔲 PENDIENTE | M-15 |
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | 🔲 PENDIENTE | M-03, M-04 |
 | M-18 | Recarga Automática de config.json | 🟡 Media | 🔲 PENDIENTE | — |
@@ -1115,7 +1115,27 @@ Nuevo tipo de acción que simula pulsaciones de teclado en la aplicación activa
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `src/exec/KeySender.h/.cpp` (`ParseKeySequence()`, `SendKeySequence()`, `SendText()`, `WaitForModifiersReleased()`, `RestoreForeground()`)  
+> - `src/exec/ActionRunner.h/.cpp` (`Run()` síncrono, `RunAsync()` en hilo de trabajo con COM inicializado, `ActionResult` + mensaje `WM_APP + 2`)  
+>
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`ActionType::Keys`, campos `keys` / `text` en `ButtonAction`)  
+> - `src/core/ConfigLoader.cpp` / `ConfigWriter.cpp` (tipo `keys`, validación de la secuencia)  
+> - `src/ui/MainWindow.h/.cpp` (`SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` → `m_lastExternalForeground`; `RunButtonAction()`, `KeysTargetWindow()`, `OnActionResult()`; `TriggerButton(index, fromHotkey)`)  
+> - `src/ui/GridEngine.cpp` (glifo de teclado y acento naranja por defecto)  
+> - `src/ui/ConfigDialog.cpp` (tipo "Enviar teclas (keys)"; un texto que es una secuencia válida se guarda en `keys`, cualquier otro en `text`; campos sin uso desactivados; los conmutadores aceptan secuencias como acción ON/OFF)  
+> - `CMakeLists.txt` (nuevas fuentes)  
+> - `assets/config.json` (ejemplo "Recorte" → `Win+Shift+S`)  
+>
+> **Notas:**  
+> - Foco: el hook `WINEVENT_SKIPOWNPROCESS` registra la última ventana de otra aplicación; al pulsar con el ratón se le devuelve el foco antes de inyectar. Por hotkey se usa la ventana activa y se espera (máx. 1 s) a que el usuario suelte los modificadores.
+> - Las teclas se envían con VK + scan code (`MapVirtualKeyW`) y `KEYEVENTF_EXTENDEDKEY` en navegación/multimedia; el texto con `KEYEVENTF_UNICODE` (`\n` → Enter, `\t` → Tab).
+> - Si la acción falla en el hilo de trabajo, `OnActionResult()` marca el botón en rojo y muestra el error en el pie (se descarta si la configuración cambió entretanto).
+> - Verificado: parser (válidas, inválidas, mayúsculas/espacios, texto libre); envío directo a un Bloc de notas (texto con ñ, €, salto de línea; `Home`, `Shift+Home`, `Ctrl+Home`, `Ctrl+Shift+Home`, `Ctrl+Z`); y prueba de extremo a extremo: clic simulado en un botón `keys` de una copia aislada → el texto aparece en el Bloc de notas que tenía el foco.
+> - Nota de localización: en el Bloc de notas en español `Ctrl+A` es "Abrir" (seleccionar todo es `Ctrl+E`); los atajos de cada aplicación dependen de su idioma.
 
 ---
 

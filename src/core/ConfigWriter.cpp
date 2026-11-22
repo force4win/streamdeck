@@ -25,6 +25,12 @@ json SerializeSimpleAction(const ButtonAction& action) {
             ja["type"] = "open";
             ja["target"] = utils::WideToUtf8(action.target);
             break;
+        case ActionType::Keys:
+            // M-15
+            ja["type"] = "keys";
+            if (!action.keys.empty()) ja["keys"] = utils::WideToUtf8(action.keys);
+            if (!action.text.empty()) ja["text"] = utils::WideToUtf8(action.text);
+            return ja;
         default:
             ja["type"] = "invalid";
             break;
