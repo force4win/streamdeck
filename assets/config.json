@@ -9,7 +9,9 @@
     "theme": "obsidian",
     "showSystemStats": true,
     "minimizeToTray": false,
-    "autoStart": false
+    "autoStart": false,
+    "uiScale": 1.0,
+    "toggleHotkey": ""
   },
   "executingFeedbackMs": 800,
   "profiles": [

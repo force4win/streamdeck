@@ -48,6 +48,9 @@ enum ControlIds : int {
     IDC_CHECK_TRAY,
     IDC_CHECK_AUTOSTART,
     IDC_SLIDER_UISCALE,     // M-14
+    IDC_EDIT_PANEL_HOTKEY,  // M-17
+    IDC_BTN_REC_PANEL_HOTKEY,
+    IDC_BTN_CLEAR_PANEL_HOTKEY,
     IDC_LABEL_UISCALE_VAL,
 
     // Tab 2: Perfiles
@@ -163,6 +166,10 @@ struct DialogState {
     HWND hBtnRecHotkey = nullptr;
     bool recordingHotkey = false;
     std::wstring hotkeyBeforeRecording;
+    HWND recEdit = nullptr;    // M-17: campo que se está grabando (botón o panel)
+    HWND recButton = nullptr;  // botón [Grabar] asociado
+    HWND hEditPanelHotkey = nullptr;   // M-17
+    HWND hBtnRecPanelHotkey = nullptr; // M-17
 
     // M-05: campos de conmutador
     HWND hLabelBtnOffPath = nullptr;
@@ -284,24 +291,27 @@ void RefreshProfilesList(DialogState& state) {
 void StopHotkeyRecording(DialogState& state, bool restorePrevious) {
     if (!state.recordingHotkey) return;
     state.recordingHotkey = false;
-    if (restorePrevious) {
-        SetWindowTextW(state.hEditBtnHotkey, state.hotkeyBeforeRecording.c_str());
+    if (restorePrevious && state.recEdit) {
+        SetWindowTextW(state.recEdit, state.hotkeyBeforeRecording.c_str());
     }
-    SetWindowTextW(state.hBtnRecHotkey, L"Grabar");
+    if (state.recButton) SetWindowTextW(state.recButton, L"Grabar");
     if (state.hLabelStatus) SetWindowTextW(state.hLabelStatus, L"✓ Listo para editar");
 }
 
-void StartHotkeyRecording(DialogState& state) {
+void StartHotkeyRecording(DialogState& state, HWND edit, HWND button) {
     if (state.recordingHotkey) {
+        bool same = (state.recEdit == edit);
         StopHotkeyRecording(state, true);
-        return;
+        if (same) return; // segundo clic en [Cancelar]
     }
-    state.hotkeyBeforeRecording = GetWindowTextString(state.hEditBtnHotkey);
+    state.recEdit = edit;
+    state.recButton = button;
+    state.hotkeyBeforeRecording = GetWindowTextString(edit);
     state.recordingHotkey = true;
-    SetWindowTextW(state.hEditBtnHotkey, L"Pulsa la combinación...");
-    SetWindowTextW(state.hBtnRecHotkey, L"Cancelar");
+    SetWindowTextW(edit, L"Pulsa la combinación...");
+    SetWindowTextW(button, L"Cancelar");
     SetWindowTextW(state.hLabelStatus, L"⌨ Pulsa la combinación de teclas (Esc para cancelar)");
-    SetFocus(state.hEditBtnHotkey);
+    SetFocus(edit);
 }
 
 bool IsModifierVk(UINT vk) {
@@ -321,9 +331,9 @@ UINT CurrentModifiers() {
 }
 
 LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
-                                        UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData) {
+                                        UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
     auto* state = reinterpret_cast<DialogState*>(dwRefData);
-    if (state && state->recordingHotkey) {
+    if (state && state->recordingHotkey && hWnd == state->recEdit) {
         switch (uMsg) {
             case WM_GETDLGCODE:
                 return DLGC_WANTALLKEYS | DLGC_WANTCHARS;
@@ -361,7 +371,7 @@ LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
                 }
                 state->recordingHotkey = false;
                 SetWindowTextW(hWnd, combo.c_str());
-                SetWindowTextW(state->hBtnRecHotkey, L"Grabar");
+                if (state->recButton) SetWindowTextW(state->recButton, L"Grabar");
                 return 0;
             }
 
@@ -380,7 +390,7 @@ LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
     }
 
     if (uMsg == WM_NCDESTROY) {
-        RemoveWindowSubclass(hWnd, HotkeyEditSubclassProc, 1);
+        RemoveWindowSubclass(hWnd, HotkeyEditSubclassProc, uIdSubclass);
     }
     return DefSubclassProc(hWnd, uMsg, wParam, lParam);
 }
@@ -672,6 +682,8 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.autoStart = (SendMessageW(state.hCheckAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
     state.editConfig.window.uiScale = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0)) / 100.0; // M-14
+    if (state.recordingHotkey && state.recEdit == state.hEditPanelHotkey) StopHotkeyRecording(state, true);
+    state.editConfig.window.toggleHotkey = HotkeyManager::Normalize(GetWindowTextString(state.hEditPanelHotkey)); // M-17
 
     // 2. Tab Perfiles (guardar perfil seleccionado)
     if (state.selectedProfile >= 0 && state.selectedProfile < static_cast<int>(state.editConfig.profiles.size())) {
@@ -809,6 +821,14 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             SendMessageW(pState->hSliderUiScale, TBM_SETPAGESIZE, 0, 25);
             SendMessageW(pState->hSliderUiScale, TBM_SETPOS, TRUE, static_cast<int>(pState->editConfig.window.uiScale * 100.0 + 0.5));
             AddTab0(CreateWindowExW(0, L"STATIC", L"Se suma al escalado de Windows (100 % = tamaño normal).", WS_CHILD, 450, 100, 240, 36, hWnd, nullptr, cs->hInstance, nullptr));
+
+            // M-17: atajo global para mostrar / ocultar el panel
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Atajo mostrar / ocultar panel:", WS_CHILD, 450, 150, 240, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hEditPanelHotkey = AddTab0(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", pState->editConfig.window.toggleHotkey.c_str(), WS_CHILD | ES_AUTOHSCROLL | ES_READONLY, 450, 172, 110, 22, hWnd, reinterpret_cast<HMENU>(IDC_EDIT_PANEL_HOTKEY), cs->hInstance, nullptr));
+            SetWindowSubclass(pState->hEditPanelHotkey, HotkeyEditSubclassProc, 2, reinterpret_cast<DWORD_PTR>(pState));
+            pState->hBtnRecPanelHotkey = AddTab0(CreateWindowExW(0, L"BUTTON", L"Grabar", WS_CHILD, 565, 172, 58, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_REC_PANEL_HOTKEY), cs->hInstance, nullptr));
+            AddTab0(CreateWindowExW(0, L"BUTTON", L"Quitar", WS_CHILD, 627, 172, 55, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CLEAR_PANEL_HOTKEY), cs->hInstance, nullptr));
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Muestra el panel desde cualquier aplicación; si ya está al frente, lo oculta en la bandeja.", WS_CHILD, 450, 200, 240, 50, hWnd, nullptr, cs->hInstance, nullptr));
 
             UpdateSliderLabels(*pState);
 
@@ -1187,10 +1207,15 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     SetWindowTextW(pState->hEditBtnOffPath, file.c_str());
                 }
             } else if (cId == IDC_BTN_REC_HOTKEY) {
-                StartHotkeyRecording(*pState);
+                StartHotkeyRecording(*pState, pState->hEditBtnHotkey, pState->hBtnRecHotkey);
             } else if (cId == IDC_BTN_CLEAR_HOTKEY) {
-                StopHotkeyRecording(*pState, false);
+                if (pState->recEdit == pState->hEditBtnHotkey) StopHotkeyRecording(*pState, false);
                 SetWindowTextW(pState->hEditBtnHotkey, L"");
+            } else if (cId == IDC_BTN_REC_PANEL_HOTKEY) { // M-17
+                StartHotkeyRecording(*pState, pState->hEditPanelHotkey, pState->hBtnRecPanelHotkey);
+            } else if (cId == IDC_BTN_CLEAR_PANEL_HOTKEY) {
+                if (pState->recEdit == pState->hEditPanelHotkey) StopHotkeyRecording(*pState, false);
+                SetWindowTextW(pState->hEditPanelHotkey, L"");
             } else if (cId == IDC_BTN_BROWSE_WORKDIR) {
                 std::wstring folder = BrowseForFolder(hWnd, L"Seleccionar Carpeta de Trabajo");
                 if (!folder.empty()) {

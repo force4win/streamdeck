@@ -76,6 +76,7 @@ private:
     void HideToTray();
     void ShowTrayMenu();
     void ExitApplication();
+    void TogglePanelVisibility(); // M-17
 
     HINSTANCE m_hInstance;
     HWND m_hwnd = nullptr;

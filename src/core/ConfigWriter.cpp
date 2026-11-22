@@ -127,6 +127,7 @@ json BuildJsonConfig(const AppConfig& config) {
     jw["minimizeToTray"] = config.window.minimizeToTray;
     jw["autoStart"] = config.window.autoStart;
     jw["uiScale"] = config.window.uiScale;
+    jw["toggleHotkey"] = utils::WideToUtf8(config.window.toggleHotkey);
     j["window"] = jw;
 
     j["executingFeedbackMs"] = config.executingFeedbackMs;

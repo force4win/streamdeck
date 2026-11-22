@@ -126,7 +126,7 @@ src/
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | ✅ COMPLETADA | — |
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | ✅ COMPLETADA | M-03 |
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | ✅ COMPLETADA | M-15 |
-| M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | 🔲 PENDIENTE | M-03, M-04 |
+| M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | ✅ COMPLETADA | M-03, M-04 |
 | M-18 | Recarga Automática de config.json | 🟡 Media | 🔲 PENDIENTE | — |
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | 🔲 PENDIENTE | M-01 |
 | M-20 | Crear Botones Arrastrando Archivos desde el Explorador | 🟢 Baja | 🔲 PENDIENTE | — |
@@ -1234,7 +1234,20 @@ Mostrar u ocultar el panel desde cualquier aplicación con un atajo de teclado.
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h`, `ConfigLoader.cpp`, `ConfigWriter.cpp` (`window.toggleHotkey`)  
+> - `src/core/HotkeyManager.h/.cpp` (`kPanelHotkeyId = 0x00FF`, `RegisterPanelHotkey()`; `UnregisterAll()` también libera el del panel)  
+> - `src/ui/MainWindow.h/.cpp` (`TogglePanelVisibility()`; `RegisterHotkeys()` registra el atajo del panel y avisa en el pie si falla; `WM_HOTKEY` distingue el id del panel)  
+> - `src/ui/ConfigDialog.cpp` (campo "Atajo mostrar / ocultar panel" con [Grabar] / [Quitar] en la pestaña Apariencia; la grabación de atajos se generalizó a cualquier campo: `recEdit` / `recButton`)  
+> - `assets/config.json` (claves `uiScale` y `toggleHotkey` vacías como referencia)  
+>
+> **Notas:**  
+> - Comportamiento: si el panel está oculto, en la bandeja o detrás de otra ventana, el atajo lo muestra al frente; si ya está visible y activo, lo oculta en la bandeja.
+> - Mientras el Editor Visual está abierto el atajo se libera, igual que los de los botones (permite volver a grabarlo).
+> - Verificado con pulsaciones reales simuladas (`Ctrl+Alt+F9`) sobre una copia aislada: visible → oculto → visible y al frente; el log registra "Atajo del panel registrado".
 
 ---
 

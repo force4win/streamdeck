@@ -13,6 +13,7 @@ class HotkeyManager {
 public:
     static constexpr int kMaxHotkeys = 100;   // Límite práctico del sistema
     static constexpr int kBaseHotkeyId = 0x0100;
+    static constexpr int kPanelHotkeyId = 0x00FF; // M-17: mostrar/ocultar el panel
 
     // Convierte "Ctrl+Alt+T" en modificadores MOD_* y virtual key. Devuelve false si no es válido.
     static bool ParseHotkey(const std::wstring& str, UINT& outModifiers, UINT& outVk);
@@ -27,7 +28,10 @@ public:
     // Devuelve el número de hotkeys registrados correctamente.
     int RegisterAll(HWND hwnd, AppConfig& config);
 
-    // Desregistra todos los hotkeys previamente registrados.
+    // M-17: registra el atajo del panel (window.toggleHotkey). Devuelve false si no se pudo.
+    bool RegisterPanelHotkey(HWND hwnd, const std::wstring& hotkey);
+
+    // Desregistra todos los hotkeys previamente registrados (botones y panel).
     void UnregisterAll();
 
     // Traduce el id recibido en WM_HOTKEY al índice de botón del perfil activo (-1 si no existe).
@@ -36,6 +40,7 @@ public:
 private:
     HWND m_hwnd = nullptr;
     std::unordered_map<int, int> m_idToButton;
+    bool m_panelRegistered = false;
 };
 
 } // namespace sd

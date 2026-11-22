@@ -421,8 +421,22 @@ void MainWindow::RegisterHotkeys() {
     for (const auto& btn : m_config.CurrentButtons()) {
         if (btn.hotkeyFailed) ++failed;
     }
+    // M-17: atajo global del panel (se registra después: RegisterAll limpia todos los ids)
+    bool panelOk = m_hotkeyManager.RegisterPanelHotkey(m_hwnd, m_config.window.toggleHotkey);
+
     if (failed > 0) {
         m_statusMessage = L"⚠ " + std::to_wstring(failed) + L" atajo(s) no se pudieron registrar (ver log)";
+    } else if (!panelOk) {
+        m_statusMessage = L"⚠ No se pudo registrar el atajo del panel " + m_config.window.toggleHotkey + L" (ver log)";
+    }
+}
+
+void MainWindow::TogglePanelVisibility() {
+    // Oculto o detrás de otras ventanas -> mostrar al frente; visible y activo -> ocultar en la bandeja
+    if (!IsWindowVisible(m_hwnd) || m_minimizedToTray || GetForegroundWindow() != m_hwnd) {
+        ShowFromTray();
+    } else {
+        HideToTray();
     }
 }
 
@@ -593,6 +607,11 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             return DefWindowProcW(m_hwnd, uMsg, wParam, lParam);
 
         case WM_HOTKEY: {
+            // M-17: atajo del panel
+            if (static_cast<int>(wParam) == HotkeyManager::kPanelHotkeyId) {
+                TogglePanelVisibility();
+                return 0;
+            }
             // M-03: Atajo global -> disparar botón del perfil activo
             int index = m_hotkeyManager.ButtonIndexFromId(static_cast<int>(wParam));
             if (index >= 0) {

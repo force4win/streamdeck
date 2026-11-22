@@ -195,6 +195,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
         cfg.window.minimizeToTray = w.value("minimizeToTray", false);
         cfg.window.autoStart = w.value("autoStart", false);
         cfg.window.uiScale = std::clamp(w.value("uiScale", 1.0), 0.75, 2.0);
+        cfg.window.toggleHotkey = utils::Utf8ToWide(w.value("toggleHotkey", ""));
     }
 
     cfg.executingFeedbackMs = std::clamp(j.value("executingFeedbackMs", 800), 100, 5000);

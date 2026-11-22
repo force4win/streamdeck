@@ -222,13 +222,38 @@ int HotkeyManager::RegisterAll(HWND hwnd, AppConfig& config) {
     return registered;
 }
 
+bool HotkeyManager::RegisterPanelHotkey(HWND hwnd, const std::wstring& hotkey) {
+    if (m_panelRegistered && m_hwnd) {
+        UnregisterHotKey(m_hwnd, kPanelHotkeyId);
+        m_panelRegistered = false;
+    }
+    m_hwnd = hwnd;
+    if (hotkey.empty()) return true;
+
+    UINT mods = 0, vk = 0;
+    if (!ParseHotkey(hotkey, mods, vk)) {
+        Logger::Instance().LogW(LogLevel::Warning, L"Atajo del panel con formato invalido: " + hotkey);
+        return false;
+    }
+    if (!RegisterHotKey(hwnd, kPanelHotkeyId, mods | MOD_NOREPEAT, vk)) {
+        Logger::Instance().LogW(LogLevel::Error, L"No se pudo registrar el atajo del panel " + hotkey +
+                                L" (posiblemente en uso por otra aplicacion). Error " + std::to_wstring(GetLastError()));
+        return false;
+    }
+    m_panelRegistered = true;
+    Logger::Instance().LogW(LogLevel::Info, L"Atajo del panel registrado: " + hotkey);
+    return true;
+}
+
 void HotkeyManager::UnregisterAll() {
     if (m_hwnd) {
         for (const auto& [id, idx] : m_idToButton) {
             UnregisterHotKey(m_hwnd, id);
         }
+        if (m_panelRegistered) UnregisterHotKey(m_hwnd, kPanelHotkeyId);
     }
     m_idToButton.clear();
+    m_panelRegistered = false;
 }
 
 int HotkeyManager::ButtonIndexFromId(int hotkeyId) const {
