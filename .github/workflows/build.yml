@@ -1,0 +1,52 @@
+# M-26: compila Stream Deck Virtual y ejecuta los tests en cada push y pull request.
+name: Build y tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar MSYS2 (UCRT64) con GCC, CMake y Ninja
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Configurar
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        run: cmake --build build
+
+      - name: Tests unitarios
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Preparar paquete
+        run: |
+          mkdir -p dist
+          cp build/StreamDeckVirtual.exe build/config.json dist/
+          cp -r build/icons build/scripts dist/
+          cp README.md MANUAL_USUARIO.md dist/
+
+      - name: Publicar artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamDeckVirtual-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error

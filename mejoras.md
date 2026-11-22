@@ -135,7 +135,7 @@ src/
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | ✅ COMPLETADA | — |
-| M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | 🔲 PENDIENTE | M-25 |
+| M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | ✅ COMPLETADA | M-25 |
 | M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | 🔲 PENDIENTE | M-06 |
 
 ---
@@ -1630,7 +1630,17 @@ Compilar y ejecutar los tests en cada push y pull request.
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `.github/workflows/build.yml` (flujo "Build y tests")  
+>
+> **Archivos modificados:** —  
+>
+> **Notas:**  
+> - Se ejecuta en `push` a `main`, en pull requests y manualmente (`workflow_dispatch`) sobre `windows-latest` con `msys2/setup-msys2` (UCRT64: gcc, cmake, ninja).
+> - Pasos: configurar (Ninja, Release) → compilar → `ctest --output-on-failure` → empaquetar `StreamDeckVirtual.exe`, `config.json`, `icons/`, `scripts/`, `README.md` y `MANUAL_USUARIO.md` → publicar como artefacto `StreamDeckVirtual-<sha>`.
+> - Verificado en local: YAML válido y los mismos comandos del flujo (Ninja en una carpeta limpia, tests y empaquetado) se ejecutan sin errores. El flujo en GitHub no se ha ejecutado todavía porque el repositorio no tiene remoto configurado; se activará al subirlo.
 
 ---
 
