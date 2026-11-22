@@ -1012,6 +1012,10 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             } else if (cId == IDC_COMBO_BTN_ACTIONTYPE && code == CBN_SELCHANGE) {
                 int sel = static_cast<int>(SendMessageW(pState->hComboBtnActionType, CB_GETCURSEL, 0, 0));
                 UpdateActionTypeFields(*pState, sel);
+                // M-11: valor sugerido de "ocultar ventana" según el tipo elegido (programa visible, script oculto)
+                if (sel == 0 || sel == 1) {
+                    SendMessageW(pState->hCheckBtnHidden, BM_SETCHECK, sel == 1 ? BST_CHECKED : BST_UNCHECKED, 0);
+                }
             } else if (cId == IDC_BTN_BTN_ADD) {
                 if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
                     SaveCurrentButtonDetail(*pState);

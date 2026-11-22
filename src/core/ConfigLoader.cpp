@@ -31,7 +31,8 @@ ButtonAction ParseSimpleAction(const json& ja) {
     action.target = utils::Utf8ToWide(ja.value("target", ""));
     action.args = utils::Utf8ToWide(ja.value("args", ""));
     action.workDir = utils::Utf8ToWide(ja.value("workDir", ""));
-    action.hidden = ja.value("hidden", true);
+    // M-11: por defecto los programas se muestran y los scripts se ejecutan en silencio
+    action.hidden = ja.value("hidden", action.type == ActionType::Batch);
     return action;
 }
 

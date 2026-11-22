@@ -120,7 +120,7 @@ src/
 | M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | ✅ COMPLETADA | — |
 | M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | ✅ COMPLETADA | — |
 | M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | ✅ COMPLETADA | — |
-| M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | 🔲 PENDIENTE | — |
+| M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | ✅ COMPLETADA | — |
 | M-12 | Rotación de streamdeck.log | 🟡 Media | 🔲 PENDIENTE | — |
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | 🔲 PENDIENTE | — |
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | 🔲 PENDIENTE | — |
@@ -939,7 +939,17 @@ Hoy `hidden` vale `true` si se omite, de modo que un `exec` sin `hidden` abre lo
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/ConfigLoader.cpp` (`ParseSimpleAction()`: `hidden` por defecto `false` en `exec`, `true` en `batch`)  
+> - `src/core/ConfigWriter.cpp` (`hidden` siempre explícito en acciones `exec` / `batch`)  
+> - `src/ui/ConfigDialog.cpp` (al cambiar el tipo de acción a programa/script se sugiere la casilla "Ocultar ventana" acorde)  
+>
+> **Notas:**  
+> - Verificado con un programa de prueba (Loader → Writer): `exec` sin `hidden` → `false`, `batch` sin `hidden` → `true`, `exec` con `hidden: true` explícito se respeta, y el JSON escrito incluye siempre el campo.
+> - Compatibilidad: los `exec` que el Editor Visual guardó antes con `hidden: true` omitían el campo y ahora se abrirán con ventana. `assets/config.json` ya declaraba `hidden` en todos sus botones.
 
 ---
 

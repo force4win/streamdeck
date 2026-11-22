@@ -36,8 +36,9 @@ json SerializeSimpleAction(const ButtonAction& action) {
     if (!action.workDir.empty()) {
         ja["workDir"] = utils::WideToUtf8(action.workDir);
     }
-    if (!action.hidden) {
-        ja["hidden"] = false;
+    // M-11: "hidden" siempre explícito en exec / batch (su valor por defecto depende del tipo)
+    if (action.type == ActionType::Exec || action.type == ActionType::Batch) {
+        ja["hidden"] = action.hidden;
     }
     return ja;
 }
