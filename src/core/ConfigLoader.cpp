@@ -18,6 +18,7 @@ ActionType ParseActionType(const std::string& typeStr) {
     if (typeStr == "open") return ActionType::Open;
     if (typeStr == "toggle") return ActionType::Toggle;
     if (typeStr == "keys") return ActionType::Keys;
+    if (typeStr == "multi") return ActionType::Multi;
     return ActionType::Invalid;
 }
 
@@ -27,7 +28,7 @@ ButtonAction ParseSimpleAction(const json& ja) {
     if (!ja.is_object()) return action;
 
     action.type = ParseActionType(ja.value("type", ""));
-    if (action.type == ActionType::Toggle) action.type = ActionType::Invalid;
+    if (action.type == ActionType::Toggle || action.type == ActionType::Multi) action.type = ActionType::Invalid;
 
     action.path = utils::Utf8ToWide(ja.value("path", ""));
     action.target = utils::Utf8ToWide(ja.value("target", ""));
@@ -42,7 +43,7 @@ ButtonAction ParseSimpleAction(const json& ja) {
 
 // Valida una acción simple. Devuelve false y rellena outError si no es válida.
 bool ValidateSimpleAction(const std::wstring& baseDir, const ButtonAction& action, std::wstring& outError) {
-    if (action.type == ActionType::Invalid || action.type == ActionType::Toggle) {
+    if (action.type == ActionType::Invalid || action.type == ActionType::Toggle || action.type == ActionType::Multi) {
         outError = L"Tipo de accion no valido (use exec, batch, open o keys)";
         return false;
     }
@@ -103,6 +104,19 @@ ButtonItem ParseButtonItem(const json& jb) {
             if (ja.contains("offAction")) item.toggleAction.offAction = ParseSimpleAction(ja["offAction"]);
             item.toggleAction.defaultOn = (ja.value("defaultState", "off") == "on");
             item.toggleState = item.toggleAction.defaultOn;
+        } else if (ParseActionType(ja.value("type", "")) == ActionType::Multi) {
+            // M-16: multi-acción
+            item.action = ButtonAction{};
+            item.action.type = ActionType::Multi;
+            item.stopOnError = ja.value("stopOnError", true);
+            if (ja.contains("steps") && ja["steps"].is_array()) {
+                for (const auto& js : ja["steps"]) {
+                    MultiStep step;
+                    step.action = ParseSimpleAction(js);
+                    step.delayMs = js.is_object() ? std::clamp(js.value("delayMs", 0), 0, 60000) : 0;
+                    item.steps.push_back(std::move(step));
+                }
+            }
         } else {
             item.action = ParseSimpleAction(ja);
         }
@@ -246,6 +260,18 @@ void ConfigLoader::ValidateButtons(const std::wstring& baseDir, AppConfig& confi
                 } else if (!ValidateSimpleAction(baseDir, btn.toggleAction.offAction, err)) {
                     btn.isValid = false;
                     btn.validationError = L"offAction: " + err;
+                }
+            } else if (btn.action.type == ActionType::Multi) {
+                // M-16: validar cada paso
+                if (btn.steps.empty()) {
+                    btn.isValid = false;
+                    btn.validationError = L"Multi-accion sin pasos";
+                }
+                for (size_t i = 0; i < btn.steps.size() && btn.isValid; ++i) {
+                    if (!ValidateSimpleAction(baseDir, btn.steps[i].action, err)) {
+                        btn.isValid = false;
+                        btn.validationError = L"Paso " + std::to_wstring(i + 1) + L": " + err;
+                    }
                 }
             } else if (!ValidateSimpleAction(baseDir, btn.action, err)) {
                 btn.isValid = false;

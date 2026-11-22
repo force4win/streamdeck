@@ -439,6 +439,7 @@ Gdiplus::Color GridEngine::GetAccentColor(const std::wstring& accentName, Action
     if (actionType == ActionType::Open) return Gdiplus::Color(255, 14, 165, 233);  // Sky Blue
     if (actionType == ActionType::Toggle) return Gdiplus::Color(255, 245, 158, 11); // Amber (M-05)
     if (actionType == ActionType::Keys) return Gdiplus::Color(255, 249, 115, 22);   // Orange (M-15)
+    if (actionType == ActionType::Multi) return Gdiplus::Color(255, 168, 85, 247);  // Purple (M-16)
     return Gdiplus::Color(255, 99, 102, 241);                                     // Indigo Exec
 }
 
@@ -459,6 +460,14 @@ void GridEngine::DrawFallbackGlyph(Gdiplus::Graphics& g, ActionType type, const 
         g.DrawRectangle(&pen, cx - r, cy - r * 0.5f, r * 2.0f, r * 1.25f);
         g.DrawLine(&pen, cx - r, cy - r * 0.5f, cx - r * 0.2f, cy - r * 0.8f);
         g.DrawLine(&pen, cx - r * 0.2f, cy - r * 0.8f, cx + r * 0.2f, cy - r * 0.5f);
+    } else if (type == ActionType::Multi) {
+        // M-16: lista de pasos (tres viñetas con líneas)
+        Gdiplus::SolidBrush dot(color);
+        for (int i = 0; i < 3; ++i) {
+            float y = cy - r * 0.6f + i * r * 0.6f;
+            g.FillEllipse(&dot, cx - r, y - r * 0.12f, r * 0.24f, r * 0.24f);
+            g.DrawLine(&pen, cx - r * 0.55f, y, cx + r, y);
+        }
     } else if (type == ActionType::Keys) {
         // M-15: teclado (cuerpo + teclas)
         Gdiplus::RectF body(cx - r, cy - r * 0.6f, r * 2.0f, r * 1.2f);
@@ -805,7 +814,9 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         // M-03: si el hotkey no pudo registrarse se muestra un badge de aviso "⚠"
         // M-05: los conmutadores muestran automáticamente ON / OFF
         std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
-                              : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF") : btn.badge);
+                              : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF")
+                              : ((btn.badge.empty() && btn.action.type == ActionType::Multi)
+                                    ? L"×" + std::to_wstring(btn.steps.size()) : btn.badge)); // M-16
         if (!badgeStr.empty()) {
             float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
             Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
@@ -866,7 +877,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
             // Si no se encuentra icono por ruta y la accion es exec, intentar extraer icono del ejecutable
             // (en conmutadores se usa el ejecutable de onAction)
-            const ButtonAction& iconAction = isToggle ? btn.toggleAction.onAction : btn.action;
+            const ButtonAction& iconAction = isToggle ? btn.toggleAction.onAction
+                                           : ((btn.action.type == ActionType::Multi && !btn.steps.empty()) ? btn.steps[0].action : btn.action);
             if (!bmp && iconAction.type == ActionType::Exec && !iconAction.path.empty()) {
                 std::wstring exeResolved = utils::ResolvePath(baseDir, iconAction.path);
                 bmp = iconCache.GetIcon(exeResolved);

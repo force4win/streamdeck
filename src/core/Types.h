@@ -13,6 +13,7 @@ enum class ActionType {
     Open,
     Toggle, // M-05: conmutador con onAction / offAction
     Keys,   // M-15: enviar pulsaciones de teclado / texto
+    Multi,  // M-16: secuencia de acciones (macro)
     Invalid
 };
 
@@ -35,6 +36,12 @@ struct ButtonAction {
     std::wstring text;  // M-15: texto literal a escribir
 };
 
+// M-16: paso de una multi-acción (exec / batch / open / keys)
+struct MultiStep {
+    ButtonAction action;
+    int delayMs = 0; // espera antes de ejecutar este paso (0 - 60000)
+};
+
 // M-05: acción conmutadora. Las sub-acciones solo pueden ser exec, batch u open.
 struct ToggleAction {
     ButtonAction onAction;
@@ -52,9 +59,12 @@ struct ButtonItem {
     std::wstring hotkey;      // M-03: atajo global, ej. L"Ctrl+Alt+T" (vacío = sin hotkey)
     ButtonAction action;          // action.type == Toggle -> usar toggleAction
     ToggleAction toggleAction;    // M-05
+    std::vector<MultiStep> steps; // M-16: pasos si action.type == Multi
+    bool stopOnError = true;      // M-16
 
     // Runtime state
     bool toggleState = false;     // M-05: true = ON (persistido en settings.json -> toggleStates)
+    bool running = false;         // M-16: macro en ejecución (no admite nuevas pulsaciones)
     ButtonState state = ButtonState::Idle;
     bool isValid = true;
     std::wstring validationError;

@@ -125,7 +125,7 @@ src/
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | ✅ COMPLETADA | — |
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | ✅ COMPLETADA | — |
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | ✅ COMPLETADA | M-03 |
-| M-16 | Multi-Acción / Macros (multi) | 🟡 Media | 🔲 PENDIENTE | M-15 |
+| M-16 | Multi-Acción / Macros (multi) | 🟡 Media | ✅ COMPLETADA | M-15 |
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | 🔲 PENDIENTE | M-03, M-04 |
 | M-18 | Recarga Automática de config.json | 🟡 Media | 🔲 PENDIENTE | — |
 | M-19 | Editar un Botón desde su Menú Contextual | 🟡 Media | 🔲 PENDIENTE | M-01 |
@@ -1185,7 +1185,23 @@ Un botón que ejecuta varias acciones en secuencia, con pausas opcionales.
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`ActionType::Multi`, `struct MultiStep`, `ButtonItem::steps`, `stopOnError`, `running`)  
+> - `src/exec/ActionRunner.h` (`RunStep` pasa a ser alias de `MultiStep`)  
+> - `src/core/ConfigLoader.cpp` / `ConfigWriter.cpp` (tipo `multi`, `steps[]` con `delayMs` 0 – 60000, `stopOnError`; validación por paso con prefijo `Paso N:`)  
+> - `src/ui/MainWindow.cpp` (ejecución con `ActionRunner::RunAsync`; el botón queda en estado de ejecución mientras `running`; resultado y error en `OnActionResult()`)  
+> - `src/ui/GridEngine.cpp` (glifo de lista, acento púrpura, insignia automática `×N`, icono del primer paso)  
+> - `src/ui/ConfigDialog.cpp` (tipo "Multi-acción / macro"; resumen de pasos de solo lectura; convertir un botón en macro usa su acción actual como primer paso)  
+> - `src/core/ProfileIO.cpp` (exportar/importar scripts referenciados por los pasos)  
+> - `assets/config.json` (ejemplo "Jornada": GitHub + Bloc de notas)  
+>
+> **Notas:**  
+> - Los pasos se ejecutan en orden en un hilo de trabajo; `delayMs` es la espera previa a cada paso. Los pasos `keys` reutilizan el destino de foco de M-15.
+> - Mientras la macro está en curso el botón repite la animación de ejecución y no acepta nuevas pulsaciones.
+> - Verificado de extremo a extremo con un Bloc de notas: macro `keys "Uno"` → `open` inexistente → `keys "Dos"`. Con `stopOnError: true` el resultado es "Uno" y el log registra "Paso 2: Win32 Error 2…"; con `false` es "UnoDos".
 
 ---
 

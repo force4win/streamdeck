@@ -922,7 +922,7 @@ void MainWindow::TriggerButton(int index, bool fromHotkey) {
     if (index < 0 || index >= static_cast<int>(buttons.size())) return;
 
     auto& btn = buttons[index];
-    if (btn.state == ButtonState::Executing) return;
+    if (btn.state == ButtonState::Executing || btn.running) return;
 
     std::wstring errorMsg;
     bool ok = false;
@@ -941,6 +941,20 @@ void MainWindow::TriggerButton(int index, bool fromHotkey) {
                 SaveWindowState();
             }
         }
+    } else if (btn.isValid && btn.action.type == ActionType::Multi) {
+        // M-16: macro en hilo de trabajo; el botón queda "ejecutando" hasta recibir el resultado
+        m_statusMessage = L"Ejecutando macro: " + btn.label + L" (" + std::to_wstring(btn.steps.size()) + L" pasos)";
+        RunContext ctx;
+        ctx.baseDir = m_baseDir;
+        ctx.foreground = KeysTargetWindow(fromHotkey);
+        ctx.waitModifiers = fromHotkey;
+        ActionResult identity;
+        identity.profileIndex = m_config.activeProfileIndex;
+        identity.buttonIndex = index;
+        identity.buttonId = btn.id;
+        btn.running = true;
+        ActionRunner::RunAsync(m_hwnd, btn.steps, btn.stopOnError, std::move(ctx), identity);
+        ok = true;
     } else if (btn.isValid) {
         m_statusMessage = L"Ejecutando: " + btn.label;
         ok = RunButtonAction(btn.action, index, btn, fromHotkey, errorMsg);
@@ -1013,6 +1027,13 @@ void MainWindow::OnActionResult(const ActionResult& result) {
     if (result.buttonIndex < 0 || result.buttonIndex >= static_cast<int>(buttons.size())) return;
     auto& btn = buttons[result.buttonIndex];
     if (btn.id != result.buttonId) return; // la configuración cambió mientras se ejecutaba
+
+    const bool wasMacro = btn.running;
+    btn.running = false; // M-16
+    if (result.ok && wasMacro) {
+        m_statusMessage = L"Macro completada: " + btn.label;
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+    }
 
     if (!result.ok) {
         m_statusMessage = L"Error: " + result.error;
@@ -1090,7 +1111,11 @@ void MainWindow::OnTimer(UINT_PTR timerId) {
         for (size_t i = 0; i < buttons.size(); ++i) {
             auto& btn = buttons[i];
             if (btn.stateExpireTick > 0) {
-                if (now >= btn.stateExpireTick) {
+                if (now >= btn.stateExpireTick && btn.running && btn.state == ButtonState::Executing) {
+                    // M-16: la macro sigue en curso -> repetir la animación de ejecución
+                    btn.stateExpireTick = now + static_cast<uint64_t>(m_config.executingFeedbackMs);
+                    anyActive = true;
+                } else if (now >= btn.stateExpireTick) {
                     btn.stateExpireTick = 0;
                     btn.animationProgress = 0.0f;
                     if (!btn.isValid) {

@@ -73,6 +73,28 @@
             "workDir": "",
             "hidden": false
           }
+        },
+        {
+          "id": "macro-jornada",
+          "label": "Jornada",
+          "subLabel": "GitHub + Bloc",
+          "icon": "🚀",
+          "accent": "purple",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "open",
+                "target": "https://github.com"
+              },
+              {
+                "type": "exec",
+                "path": "C:\\Windows\\System32\\notepad.exe",
+                "hidden": false,
+                "delayMs": 800
+              }
+            ]
+          }
         }
       ]
     },

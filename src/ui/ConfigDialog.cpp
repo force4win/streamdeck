@@ -390,11 +390,17 @@ LRESULT CALLBACK HotkeyEditSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPA
 // =========================
 constexpr int kActionTypeToggleIndex = 3;
 constexpr int kActionTypeKeysIndex = 4;   // M-15
+constexpr int kActionTypeMultiIndex = 5;  // M-16
 
 void UpdateActionTypeFields(DialogState& state, int typeIndex) {
     bool isToggle = (typeIndex == kActionTypeToggleIndex);
     bool isKeys = (typeIndex == kActionTypeKeysIndex);
-    if (typeIndex == 2) {
+    bool isMulti = (typeIndex == kActionTypeMultiIndex);
+    // M-16: los pasos de una macro se editan en config.json; aquí solo se muestra un resumen
+    SendMessageW(state.hEditBtnPath, EM_SETREADONLY, isMulti ? TRUE : FALSE, 0);
+    if (isMulti) {
+        SetWindowTextW(state.hLabelBtnPath, L"Pasos de la macro (se editan en config.json):");
+    } else if (typeIndex == 2) {
         SetWindowTextW(state.hLabelBtnPath, L"Destino (URL/Carpeta):");
     } else if (isKeys) {
         SetWindowTextW(state.hLabelBtnPath, L"Teclas (ej. Ctrl+Shift+M, Alt+Tab) o texto a escribir:");
@@ -408,11 +414,12 @@ void UpdateActionTypeFields(DialogState& state, int typeIndex) {
     EnableWindow(state.hBtnBrowseOffPath, isToggle);
     EnableWindow(state.hCheckBtnDefaultOn, isToggle);
     // M-15: las acciones de teclado no usan ruta, argumentos, carpeta ni ventana
-    EnableWindow(state.hBtnBrowsePath, !isKeys);
-    EnableWindow(state.hEditBtnArgs, !isKeys);
-    EnableWindow(state.hEditBtnWorkDir, !isKeys);
-    if (state.hBtnBrowseWorkDir) EnableWindow(state.hBtnBrowseWorkDir, !isKeys);
-    EnableWindow(state.hCheckBtnHidden, !isKeys);
+    const bool noProcessFields = isKeys || isMulti;
+    EnableWindow(state.hBtnBrowsePath, !noProcessFields);
+    EnableWindow(state.hEditBtnArgs, !noProcessFields);
+    EnableWindow(state.hEditBtnWorkDir, !noProcessFields);
+    if (state.hBtnBrowseWorkDir) EnableWindow(state.hBtnBrowseWorkDir, !noProcessFields);
+    EnableWindow(state.hCheckBtnHidden, !noProcessFields);
 }
 
 // M-15: "Ctrl+Shift+M" -> keys ; cualquier otro texto -> text
@@ -453,6 +460,24 @@ ButtonAction InferSimpleAction(const std::wstring& text) {
     if (a.type == ActionType::Open) a.target = text;
     else a.path = text;
     return a;
+}
+
+// M-16: "3 pasos: exec Code.exe → open https://github.com → keys Win+Up"
+std::wstring MultiSummary(const ButtonItem& btn) {
+    std::wstring out = std::to_wstring(btn.steps.size()) + (btn.steps.size() == 1 ? L" paso: " : L" pasos: ");
+    for (size_t i = 0; i < btn.steps.size(); ++i) {
+        const ButtonAction& a = btn.steps[i].action;
+        const wchar_t* t = a.type == ActionType::Exec ? L"exec" : a.type == ActionType::Batch ? L"batch"
+                         : a.type == ActionType::Open ? L"open" : a.type == ActionType::Keys ? L"keys" : L"?";
+        std::wstring target = a.type == ActionType::Open ? a.target
+                            : a.type == ActionType::Keys ? (a.keys.empty() ? a.text : a.keys) : a.path;
+        size_t slash = target.find_last_of(L"\\/");
+        if (a.type != ActionType::Open && a.type != ActionType::Keys && slash != std::wstring::npos) target = target.substr(slash + 1);
+        if (i > 0) out += L" → ";
+        if (btn.steps[i].delayMs > 0) out += L"(" + std::to_wstring(btn.steps[i].delayMs) + L" ms) ";
+        out += std::wstring(t) + L" " + target;
+    }
+    return out;
 }
 
 std::wstring SimpleActionText(const ButtonAction& a) {
@@ -496,6 +521,16 @@ void SaveCurrentButtonDetail(DialogState& state) {
         btn.action.path.clear();
     } else if (selType == kActionTypeKeysIndex) { // M-15
         btn.action = MakeKeysAction(pathOrTarget);
+    } else if (selType == kActionTypeMultiIndex) { // M-16
+        if (btn.action.type != ActionType::Multi) {
+            // Convertir el botón en macro: su acción actual pasa a ser el primer paso
+            ButtonAction first = btn.action;
+            if (first.type == ActionType::Toggle) first = btn.toggleAction.onAction;
+            btn.steps.clear();
+            if (first.type != ActionType::Invalid) btn.steps.push_back(MultiStep{ first, 0 });
+            btn.action = ButtonAction{};
+            btn.action.type = ActionType::Multi;
+        }
     } else { // M-05: Toggle
         btn.action = ButtonAction{};
         btn.action.type = ActionType::Toggle;
@@ -514,7 +549,7 @@ void SaveCurrentButtonDetail(DialogState& state) {
             sub->workDir = workDir;
             sub->hidden = hidden;
         }
-    } else if (btn.action.type != ActionType::Keys) {
+    } else if (btn.action.type != ActionType::Keys && btn.action.type != ActionType::Multi) {
         btn.action.args = args;
         btn.action.workDir = workDir;
         btn.action.hidden = hidden;
@@ -538,6 +573,7 @@ void RefreshButtonsList(DialogState& state) {
         else if (btn.action.type == ActionType::Open) typeStr = L"[open]";
         else if (btn.action.type == ActionType::Toggle) typeStr = L"[toggle]";
         else if (btn.action.type == ActionType::Keys) typeStr = L"[keys]";
+        else if (btn.action.type == ActionType::Multi) typeStr = L"[multi]";
 
         std::wstring itemStr = std::to_wstring(i + 1) + L". " + typeStr + L" " +
                                (btn.label.empty() ? L"(Sin título)" : btn.label);
@@ -574,6 +610,7 @@ void RefreshButtonsList(DialogState& state) {
         else if (btn.action.type == ActionType::Open) typeIndex = 2;
         else if (btn.action.type == ActionType::Toggle) typeIndex = kActionTypeToggleIndex;
         else if (btn.action.type == ActionType::Keys) typeIndex = kActionTypeKeysIndex;
+        else if (btn.action.type == ActionType::Multi) typeIndex = kActionTypeMultiIndex;
         SendMessageW(state.hComboBtnActionType, CB_SETCURSEL, typeIndex, 0);
         UpdateActionTypeFields(state, typeIndex);
 
@@ -583,6 +620,9 @@ void RefreshButtonsList(DialogState& state) {
         if (isToggle) {
             SetWindowTextW(state.hEditBtnPath, SimpleActionText(btn.toggleAction.onAction).c_str());
             SetWindowTextW(state.hEditBtnOffPath, SimpleActionText(btn.toggleAction.offAction).c_str());
+        } else if (typeIndex == kActionTypeMultiIndex) {
+            SetWindowTextW(state.hEditBtnPath, MultiSummary(btn).c_str()); // M-16
+            SetWindowTextW(state.hEditBtnOffPath, L"");
         } else {
             SetWindowTextW(state.hEditBtnPath, SimpleActionText(btn.action).c_str());
             SetWindowTextW(state.hEditBtnOffPath, L"");
@@ -856,6 +896,7 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Abrir URL / Carpeta (open)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Conmutador On/Off (toggle)"));
             SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Enviar teclas (keys)"));
+            SendMessageW(pState->hComboBtnActionType, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Multi-acción / macro (multi)"));
 
             by += 30;
             pState->hLabelBtnPath = AddTab2(CreateWindowExW(0, L"STATIC", L"Ruta ejecutable:", WS_CHILD, 345, by, 330, 16, hWnd, nullptr, cs->hInstance, nullptr));

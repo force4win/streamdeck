@@ -271,6 +271,10 @@ void RewriteProfileReferences(Profile& profile, const std::map<std::wstring, std
             RewriteReference(a->path, renames);
             RewriteReference(a->target, renames);
         }
+        for (auto& step : btn.steps) { // M-16
+            RewriteReference(step.action.path, renames);
+            RewriteReference(step.action.target, renames);
+        }
     }
 }
 
@@ -339,6 +343,8 @@ bool ProfileIO::ExportProfile(const Profile& profile, const std::wstring& baseDi
         if (btn.action.type == ActionType::Toggle) {
             packer.PackScript(btn.toggleAction.onAction);
             packer.PackScript(btn.toggleAction.offAction);
+        } else if (btn.action.type == ActionType::Multi) {
+            for (auto& step : btn.steps) packer.PackScript(step.action); // M-16
         } else {
             packer.PackScript(btn.action);
         }

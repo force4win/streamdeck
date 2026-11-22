@@ -14,10 +14,7 @@ struct RunContext {
     bool waitModifiers = false;  // disparado por hotkey: esperar a que se suelten los modificadores
 };
 
-struct RunStep {
-    ButtonAction action;
-    int delayMs = 0;             // espera antes de ejecutar el paso
-};
+using RunStep = MultiStep; // M-16: { acción, espera previa en ms }
 
 // Resultado que el hilo de trabajo envía a la ventana principal (WM_APP + 2, lParam = ActionResult*)
 struct ActionResult {

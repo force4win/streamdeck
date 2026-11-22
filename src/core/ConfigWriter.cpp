@@ -78,6 +78,19 @@ json SerializeButtonItem(const ButtonItem& item) {
         ja["offAction"] = SerializeSimpleAction(item.toggleAction.offAction);
         ja["defaultState"] = item.toggleAction.defaultOn ? "on" : "off";
         jb["action"] = ja;
+    } else if (item.action.type == ActionType::Multi) {
+        // M-16: multi-acción
+        json ja = json::object();
+        ja["type"] = "multi";
+        json jSteps = json::array();
+        for (const auto& step : item.steps) {
+            json js = SerializeSimpleAction(step.action);
+            if (step.delayMs > 0) js["delayMs"] = step.delayMs;
+            jSteps.push_back(js);
+        }
+        ja["steps"] = jSteps;
+        if (!item.stopOnError) ja["stopOnError"] = false;
+        jb["action"] = ja;
     } else {
         jb["action"] = SerializeSimpleAction(item.action);
     }
