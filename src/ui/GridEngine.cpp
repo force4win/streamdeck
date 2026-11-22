@@ -379,6 +379,18 @@ int GridEngine::HitTestProfileTab(const AppConfig& config, int windowWidth, POIN
     return -1;
 }
 
+RECT GridEngine::GetPagePrevRect(const WindowConfig& cfg) {
+    SIZE s = CalculateWindowSize(cfg);
+    int y = s.cy - kFooterHeight;
+    return RECT{ s.cx - 214, y + 2, s.cx - 196, y + kFooterHeight - 2 };
+}
+
+RECT GridEngine::GetPageNextRect(const WindowConfig& cfg) {
+    SIZE s = CalculateWindowSize(cfg);
+    int y = s.cy - kFooterHeight;
+    return RECT{ s.cx - 162, y + 2, s.cx - 144, y + kFooterHeight - 2 };
+}
+
 RECT GridEngine::GetPinButtonRect(int windowWidth) {
     int pinW = 24;
     int pinH = 22;
@@ -669,9 +681,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     // ==========================================
     const auto& currentButtons = config.CurrentButtons();
     int totalSlots = config.window.columns * config.window.rows;
+    const int pageOffset = config.PageOffset(); // M-24
 
     for (int i = 0; i < totalSlots; ++i) {
         RECT r = GetButtonRect(config.window, i);
+        const int bi = pageOffset + i; // M-24: índice real del botón en el perfil
         Gdiplus::RectF btnRect(
             static_cast<float>(r.left),
             static_cast<float>(r.top),
@@ -679,7 +693,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             static_cast<float>(r.bottom - r.top)
         );
 
-        if (i >= static_cast<int>(currentButtons.size())) {
+        if (bi >= static_cast<int>(currentButtons.size())) {
             // Slot vacío con borde sutil
             Gdiplus::SolidBrush emptyFill(th.emptyFill);
             Gdiplus::Pen emptyStroke(th.emptyStroke, 1.0f);
@@ -687,7 +701,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             continue;
         }
 
-        const auto& btn = currentButtons[i];
+        const auto& btn = currentButtons[bi];
 
         // Colores base con iluminación cenital (neumorfismo oscuro)
         Gdiplus::Color colTop = th.btnTop;
@@ -749,8 +763,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         }
 
         // M-02: Efectos visuales de arrastre
-        bool isDragSource = (ctx.isDragging && i == ctx.dragSourceIndex);
-        bool isDragTarget = (ctx.isDragging && i == ctx.dragTargetIndex && i != ctx.dragSourceIndex);
+        bool isDragSource = (ctx.isDragging && bi == ctx.dragSourceIndex);
+        bool isDragTarget = (ctx.isDragging && bi == ctx.dragTargetIndex && bi != ctx.dragSourceIndex);
 
         if (isDragSource) {
             // Opacidad reducida / fantasma en posición de origen
@@ -1028,7 +1042,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     g.FillEllipse(&statusLedBrush, 14.0f, footerY + 8.5f, 6.0f, 6.0f);
 
     std::wstring statusStr = ctx.statusMessage.empty() ? L"Listo • Stream Deck Virtual activo" : ctx.statusMessage;
-    Gdiplus::RectF statusRect(26.0f, footerY, w - 170.0f, static_cast<float>(kFooterHeight));
+    const int pageCount = config.PageCount();
+    Gdiplus::RectF statusRect(26.0f, footerY, w - (pageCount > 1 ? 244.0f : 170.0f), static_cast<float>(kFooterHeight));
     Gdiplus::SolidBrush statusTextBrush(th.mutedText);
     // Siempre en una línea: los mensajes largos se recortan con "…" (M-18)
     Gdiplus::StringFormat statusFormat;
@@ -1037,6 +1052,25 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     statusFormat.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
     statusFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &statusFormat, &statusTextBrush);
+
+    // M-24: indicador de página "◀ 1/3 ▶"
+    if (pageCount > 1) {
+        RECT prevR = GetPagePrevRect(config.window);
+        RECT nextR = GetPageNextRect(config.window);
+        const bool canPrev = config.activePage > 0;
+        const bool canNext = config.activePage < pageCount - 1;
+        Gdiplus::SolidBrush arrowOn(th.primary);
+        Gdiplus::SolidBrush arrowOff(Gdiplus::Color(70, th.mutedText.GetR(), th.mutedText.GetG(), th.mutedText.GetB()));
+        Gdiplus::RectF rPrev(static_cast<float>(prevR.left), static_cast<float>(prevR.top),
+                             static_cast<float>(prevR.right - prevR.left), static_cast<float>(prevR.bottom - prevR.top));
+        Gdiplus::RectF rNext(static_cast<float>(nextR.left), static_cast<float>(nextR.top),
+                             static_cast<float>(nextR.right - nextR.left), static_cast<float>(nextR.bottom - nextR.top));
+        g.DrawString(L"◀", -1, &smallFont, rPrev, &centerFormat, canPrev ? &arrowOn : &arrowOff);
+        g.DrawString(L"▶", -1, &smallFont, rNext, &centerFormat, canNext ? &arrowOn : &arrowOff);
+        std::wstring pageStr = std::to_wstring(config.activePage + 1) + L"/" + std::to_wstring(pageCount);
+        Gdiplus::RectF rLabel(rPrev.X + rPrev.Width, footerY, rNext.X - (rPrev.X + rPrev.Width), static_cast<float>(kFooterHeight));
+        g.DrawString(pageStr.c_str(), -1, &smallFont, rLabel, &centerFormat, &statusTextBrush);
+    }
 
     // RAM del sistema en extremo derecho
     if (config.window.showSystemStats && ctx.ramUsedMB > 0) {

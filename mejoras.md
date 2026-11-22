@@ -133,7 +133,7 @@ src/
 | M-21 | Control de Audio (volumen y silencio) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-22 | Cambio Automático de Perfil por Aplicación Activa | 🟢 Baja | 🔲 PENDIENTE | M-15 |
 | M-23 | Confirmación Opcional antes de Ejecutar | 🟢 Baja | ✅ COMPLETADA | — |
-| M-24 | Páginas dentro de un Perfil | 🟢 Baja | 🔲 PENDIENTE | — |
+| M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | 🔲 PENDIENTE | — |
 | M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | 🔲 PENDIENTE | M-25 |
 | M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | 🔲 PENDIENTE | M-06 |
@@ -1510,7 +1510,18 @@ Un perfil puede tener más botones que huecos (`rows × columns`); los sobrantes
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`AppConfig::activePage`, `PageCapacity()`, `PageCount()`, `PageOffset()`)  
+> - `src/ui/GridEngine.h/.cpp` (`GetPagePrevRect()` / `GetPageNextRect()`; la rejilla dibuja los botones `página × capacidad + hueco`; indicador "◀ 1/3 ▶" en el pie con flechas atenuadas en los extremos)  
+> - `src/ui/MainWindow.h/.cpp` (`SetPage()`, `HitTestAbsolute()`; todos los hit-tests devuelven el índice real del botón; clic en las flechas; `WM_MOUSEWHEEL`; la página vuelve a 1 al cambiar de perfil y se conserva (acotada) al recargar)  
+>
+> **Notas:**  
+> - Los índices de hover, pulsación, arrastre y menú contextual (M-19) son índices reales dentro del perfil, así que reordenar, editar y los atajos globales funcionan en cualquier página. Los atajos se registran para todos los botones del perfil, estén en la página que estén.
+> - Con una sola página no se dibuja el indicador y el texto de estado mantiene su ancho.
+> - Verificado con 11 botones en una rejilla 2×2: página 1/3 muestra los botones 1–4; un clic simulado en "▶" pasa a 2/3 con los botones 5–8 y el pie muestra "Página 2 de 3".
 
 ---
 

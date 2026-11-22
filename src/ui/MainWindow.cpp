@@ -550,6 +550,15 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
 
+        case WM_MOUSEWHEEL: {
+            // M-24: la rueda cambia de página
+            if (!m_dragging && m_config.PageCount() > 1) {
+                int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+                SetPage(m_config.activePage + (delta > 0 ? -1 : 1));
+            }
+            return 0;
+        }
+
         case WM_MOUSELEAVE: {
             m_trackingMouse = false;
             if (!m_dragging) {
@@ -725,8 +734,7 @@ void MainWindow::OnMouseMove(POINT pt) {
     // M-02: Manejo de arrastre en curso
     if (m_dragging) {
         m_dragCursorPos = pt;
-        auto& buttons = m_config.CurrentButtons();
-        int newTarget = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+        int newTarget = HitTestAbsolute(pt);
         if (newTarget != m_dragTargetIndex) {
             m_dragTargetIndex = newTarget;
         }
@@ -780,7 +788,7 @@ void MainWindow::OnMouseMove(POINT pt) {
 
     // 4. Hover en Botones de Rejilla
     auto& buttons = m_config.CurrentButtons();
-    int hitBtn = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+    int hitBtn = HitTestAbsolute(pt);
 
     if (hitBtn != m_hoveredIndex) {
         if (m_hoveredIndex >= 0 && m_hoveredIndex < static_cast<int>(buttons.size())) {
@@ -829,9 +837,17 @@ void MainWindow::OnLButtonDown(POINT pt) {
         return;
     }
 
+    // M-24: flechas de página en el pie
+    if (m_config.PageCount() > 1) {
+        RECT rPrev = GridEngine::GetPagePrevRect(m_config.window);
+        RECT rNext = GridEngine::GetPageNextRect(m_config.window);
+        if (PtInRect(&rPrev, pt)) { SetPage(m_config.activePage - 1); return; }
+        if (PtInRect(&rNext, pt)) { SetPage(m_config.activePage + 1); return; }
+    }
+
     // Clic en Botón de Rejilla
     auto& buttons = m_config.CurrentButtons();
-    int hitBtn = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+    int hitBtn = HitTestAbsolute(pt);
     if (hitBtn >= 0) {
         auto& btn = buttons[hitBtn];
         if (btn.state == ButtonState::Executing) return; // Anti-doble clic
@@ -851,8 +867,7 @@ void MainWindow::OnLButtonDown(POINT pt) {
 
 void MainWindow::OnLButtonUp(POINT pt) {
     if (m_dragging) {
-        auto& buttons = m_config.CurrentButtons();
-        int hit = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+        int hit = HitTestAbsolute(pt);
         EndDrag(hit);
         return;
     }
@@ -866,7 +881,7 @@ void MainWindow::OnLButtonUp(POINT pt) {
         m_pressedIndex = -1;
 
         auto& buttons = m_config.CurrentButtons();
-        int hit = GridEngine::HitTestButton(m_config.window, static_cast<int>(buttons.size()), pt);
+        int hit = HitTestAbsolute(pt);
 
         if (hit == releasedIndex) {
             TriggerButton(releasedIndex);
@@ -1110,6 +1125,7 @@ void MainWindow::SelectProfile(int profileIndex) {
     if (profileIndex < 0 || profileIndex >= static_cast<int>(m_config.profiles.size())) return;
 
     m_config.activeProfileIndex = profileIndex;
+    m_config.activePage = 0; // M-24
     m_settings.activeProfile = profileIndex;
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
@@ -1119,6 +1135,34 @@ void MainWindow::SelectProfile(int profileIndex) {
     UpdateTrayTooltip(); // M-04
     SaveWindowState();
     InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+// ==========================================
+// M-24: Páginas
+// ==========================================
+void MainWindow::SetPage(int page) {
+    int count = m_config.PageCount();
+    page = std::clamp(page, 0, count - 1);
+    if (page == m_config.activePage) return;
+    // Limpiar estados de hover/pulsación de la página anterior
+    for (auto& btn : m_config.CurrentButtons()) {
+        if (btn.state == ButtonState::Hover || btn.state == ButtonState::Pressed) {
+            btn.state = btn.isValid ? ButtonState::Idle : ButtonState::Error;
+        }
+    }
+    m_config.activePage = page;
+    m_hoveredIndex = -1;
+    m_pressedIndex = -1;
+    m_statusMessage = L"Página " + std::to_wstring(page + 1) + L" de " + std::to_wstring(count);
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+int MainWindow::HitTestAbsolute(POINT pt) const {
+    const int total = static_cast<int>(m_config.CurrentButtons().size());
+    const int offset = m_config.PageOffset();
+    const int onPage = std::clamp(total - offset, 0, m_config.PageCapacity());
+    int slot = GridEngine::HitTestButton(m_config.window, onPage, pt);
+    return slot >= 0 ? offset + slot : -1;
 }
 
 void MainWindow::OnTimer(UINT_PTR timerId) {
@@ -1210,6 +1254,7 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
         const auto& buttons = m_config.CurrentButtons();
         const int capacity = m_config.window.columns * m_config.window.rows;
         int slot = GridEngine::HitTestButton(m_config.window, capacity, logical);
+        if (slot >= 0) slot += m_config.PageOffset(); // M-24
         if (slot >= 0 && slot < static_cast<int>(buttons.size())) {
             m_contextButtonIndex = slot;
             std::wstring label = buttons[slot].label.empty() ? L"(sin título)" : buttons[slot].label;
@@ -1379,11 +1424,13 @@ void MainWindow::ReloadConfiguration(bool silent) {
 
     m_iconCache.Clear();
     int previousProfile = m_config.activeProfileIndex;
+    int previousPage = m_config.activePage; // M-24
     m_config = std::move(newConfig);
     if (!m_config.profiles.empty()) {
         m_config.activeProfileIndex = std::clamp(previousProfile, 0, static_cast<int>(m_config.profiles.size()) - 1);
     }
     ApplyToggleStates(); // M-05
+    m_config.activePage = std::clamp(previousPage, 0, m_config.PageCount() - 1); // M-24
     m_hoveredIndex = -1;
     m_pressedIndex = -1;
     m_hoveredProfileIndex = -1;

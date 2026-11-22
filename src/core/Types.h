@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdint>
 #include <map>
+#include <algorithm>
 
 namespace sd {
 
@@ -100,7 +101,16 @@ struct AppConfig {
     WindowConfig window;
     std::vector<Profile> profiles;
     int activeProfileIndex = 0;
+    int activePage = 0;          // M-24: página visible del perfil activo (estado de ejecución)
     int executingFeedbackMs = 800;
+
+    // M-24: paginación (capacidad = huecos de la rejilla)
+    int PageCapacity() const { return std::max(1, window.columns * window.rows); }
+    int PageCount() const {
+        int n = static_cast<int>(CurrentButtons().size());
+        return std::max(1, (n + PageCapacity() - 1) / PageCapacity());
+    }
+    int PageOffset() const { return activePage * PageCapacity(); }
 
     // Métodos para acceder a los botones del perfil actual
     const std::vector<ButtonItem>& CurrentButtons() const {

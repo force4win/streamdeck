@@ -37,6 +37,10 @@ public:
 
     static RECT GetProfileTabRect(const AppConfig& config, int profileIndex, int windowWidth);
     static int HitTestProfileTab(const AppConfig& config, int windowWidth, POINT pt);
+    // M-24: flechas de página en el pie (coordenadas lógicas)
+    static RECT GetPagePrevRect(const WindowConfig& cfg);
+    static RECT GetPageNextRect(const WindowConfig& cfg);
+
     static RECT GetPinButtonRect(int windowWidth);
     static RECT GetCloseButtonRect(int windowWidth);
     static bool IsInHeaderDraggableArea(const AppConfig& config, int windowWidth, POINT pt);
