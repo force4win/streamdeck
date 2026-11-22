@@ -9,12 +9,19 @@ Aplicación nativa para Windows desarrollada en **C++20 y Win32 API pura / GDI+*
 ## Características Principales
 
 - **Sin dependencias pesadas de runtime:** Compilado a un único ejecutable binario nativo estático (`StreamDeckVirtual.exe`).
-- **Ejecución Asíncrona sin Bloqueo:** Las acciones (`exec`, `batch`, `open`) se ejecutan en hilos separados sin congelar la interfaz ni los gráficos.
-- **Feedback Visual Anti-Doble Clic:** Al pulsar un botón, se resalta en verde durante 800 ms bloqueando ejecuciones accidentales duplicadas.
-- **Personalización Completa (`config.json`):** Configura filas, columnas, tamaño de botones, opacidad de ventana, iconos personalizados e indicador de estado siempre visible (*Always on Top*).
-- **Recarga en Caliente:** Edita `config.json` y recárgalo instantáneamente desde el menú contextual sin necesidad de reiniciar la aplicación.
-- **Persistencia de Posición (`settings.json`):** Arrastra el panel desde su barra superior y recordará su ubicación exacta al volver a abrirlo.
-- **Registro de Eventos y Diagnóstico (`streamdeck.log`):** Auditoría en tiempo real de ejecuciones, advertencias y posibles errores de configuración.
+- **Siete tipos de acción:** programas (`exec`), scripts (`batch`), URLs / carpetas / ajustes (`open`), envío de teclas y texto (`keys`), macros de varios pasos (`multi`), control de volumen y micrófono (`audio`) y conmutadores On/Off (`toggle`).
+- **Ejecución sin bloqueo:** Las acciones se lanzan en segundo plano sin congelar la interfaz.
+- **Perfiles, páginas y cambio automático:** Varias rejillas en pestañas, paginación cuando hay más botones que huecos y activación de perfiles según la aplicación en primer plano.
+- **Atajos globales:** Por botón y para mostrar/ocultar el panel, con grabación desde el editor.
+- **Editor Visual:** Configura todo sin tocar el JSON; también desde el clic derecho de cada botón. Arrastra archivos sobre el panel para crear botones.
+- **Recarga automática:** Los cambios en `config.json` se aplican solos al guardar.
+- **Bandeja del sistema, instancia única e inicio con Windows.**
+- **Exportar / importar perfiles `.sdprofile`** con sus iconos y scripts.
+- **Temas y DPI:** Tres temas visuales completos, escalado Per-Monitor V2 y zoom de interfaz.
+- **Persistencia (`settings.json`) y registro con rotación (`streamdeck.log`).**
+- **Tests unitarios e integración continua** (CTest + GitHub Actions).
+
+> 📖 Todo el detalle de uso está en el **[Manual de Usuario](MANUAL_USUARIO.md)**. El historial de mejoras y decisiones técnicas está en [`mejoras.md`](mejoras.md).
 
 ---
 
@@ -33,17 +40,30 @@ StreamDeckVirtual/
 │   │   ├── Types.h             # Estructuras de datos (AppConfig, ButtonItem, etc.)
 │   │   ├── Logger.h / .cpp     # Sistema de registro con rotación y salida a streamdeck.log
 │   │   ├── ConfigLoader.h/.cpp # Parser y validador de config.json (nlohmann/json)
-│   │   └── SettingsManager.h/.cpp # Almacenamiento de posición y estado de ventana
+│   │   ├── ConfigWriter.h/.cpp # Serialización de la configuración a config.json
+│   │   ├── SettingsManager.h/.cpp # Almacenamiento de posición y estado de ventana
+│   │   ├── HotkeyManager.h/.cpp   # Atajos globales (RegisterHotKey)
+│   │   ├── ProfileIO.h/.cpp       # Exportar / importar perfiles .sdprofile (miniz)
+│   │   └── ButtonFactory.h/.cpp   # Botones a partir de archivos soltados
 │   ├── exec/
-│   │   └── ProcessLauncher.h/.cpp # Ejecutor asíncrono de procesos, scripts y URLs
+│   │   ├── ProcessLauncher.h/.cpp # Ejecución de procesos, scripts y URLs
+│   │   ├── ActionRunner.h/.cpp    # Despacho de acciones e hilo de trabajo (keys, macros)
+│   │   ├── KeySender.h/.cpp       # Simulación de teclado (SendInput)
+│   │   └── AudioController.h/.cpp # Volumen y silencio (Core Audio)
 │   ├── ui/
 │   │   ├── IconCache.h / .cpp  # Caché y decodificador de imágenes mediante GDI+
-│   │   ├── GridEngine.h / .cpp # Motor de renderizado vectorial de cuadrícula y botones
-│   │   └── MainWindow.h / .cpp # Ventana Win32 sin bordes, gestión de eventos y menú contextual
+│   │   ├── GridEngine.h / .cpp # Motor de renderizado: temas, pestañas, rejilla, páginas
+│   │   ├── ConfigDialog.h/.cpp # Editor Visual de configuración
+│   │   └── MainWindow.h / .cpp # Ventana Win32, eventos, menú contextual, bandeja, DPI
 │   └── utils/
-│       └── StringUtils.h       # Conversiones Unicode (UTF-8 <-> UTF-16) y rutas
+│       ├── StringUtils.h       # Conversiones Unicode, rutas y variables de entorno
+│       └── SystemStats.h       # Lectura de CPU y RAM
+├── tests/
+│   └── TestMain.cpp            # Tests unitarios del núcleo (StreamDeckTests)
+├── .github/workflows/build.yml # Integración continua: compilación, tests y artefacto
 ├── resources/                  # Recursos de Windows
 │   ├── app.manifest            # Manifiesto DPI-Aware V2 y compatibilidad Win10/Win11
+│   ├── app.ico                 # Icono de la aplicación y de la bandeja
 │   └── app.rc                  # Script de recursos Win32
 └── assets/                     # Archivos de distribución copiados automáticamente al compilar
     ├── config.json             # Archivo de configuración por defecto
@@ -158,6 +178,27 @@ Al finalizar la compilación exitosa, encontrarás en la carpeta `build/` todos 
 
 ---
 
+## Tests Unitarios
+
+El proyecto compila también `StreamDeckTests.exe`, que comprueba el núcleo sin interfaz (atajos, secuencias de teclas, rutas y variables de entorno, carga / validación / guardado de `config.json`, paquetes `.sdprofile`…):
+
+```powershell
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Para no compilarlos: `cmake -B build -DSD_BUILD_TESTS=OFF`. En GitHub, el flujo `.github/workflows/build.yml` compila y ejecuta los tests en cada push y publica la aplicación como artefacto.
+
+### Dependencias externas
+
+| Librería | Versión | Integración |
+|:---|:---|:---|
+| [nlohmann/json](https://github.com/nlohmann/json) | 3.11.3 | `FetchContent` (descarga automática al configurar) |
+| [miniz](https://github.com/richgel999/miniz) | 3.0.2 | `FetchContent` con hash SHA-256 (ZIP de los `.sdprofile`) |
+| GDI+, DWM, Core Audio | Windows | Bibliotecas del sistema |
+
+---
+
 ## Guía de Configuración (`config.json`)
 
 El archivo `config.json` define la disposición de la interfaz y las acciones de cada botón.
@@ -212,7 +253,7 @@ Cada botón dentro de un perfil cuenta con opciones avanzadas de presentación:
 
 ### Tipos de Acciones en Botones
 
-Cada botón en la lista `"buttons"` puede tener uno de tres tipos de acción:
+Cada botón en la lista `"buttons"` tiene una acción. Aquí se muestran los tres tipos básicos; los tipos `keys` (enviar teclas), `multi` (macros), `audio` (volumen y micrófono) y `toggle` (conmutador) se describen en el [Manual de Usuario](MANUAL_USUARIO.md#226-acciones). Las rutas admiten variables de entorno como `%USERPROFILE%`.
 
 #### 1. Tipo `exec` (Ejecutar Aplicación)
 Ejecuta un programa `.exe`. Permite argumentos, directorio de trabajo y ejecución en segundo plano.
@@ -271,7 +312,7 @@ Abre un enlace en tu navegador web predeterminado, un protocolo de Windows o un 
 
 - **Ejecutar Botón:** Haz clic izquierdo sobre cualquier botón. El botón mostrará un borde verde durante `800 ms` para confirmar la ejecución e ignorará pulsaciones duplicadas durante ese lapso.
 - **Mover la Ventana:** Mantén presionado el clic izquierdo sobre la barra superior oscura (`STREAM DECK`) y arrastra el panel a la posición deseada en cualquier monitor.
-- **Menú Contextual:** Haz **clic derecho** en cualquier parte de la ventana para abrir el menú con las siguientes opciones:
+- **Menú Contextual:** Haz **clic derecho** en cualquier parte de la ventana (sobre un botón aparece además *Editar*, y sobre un hueco *Añadir botón aquí*). Opciones principales:
   - **Recargar config.json:** Aplica cambios en los botones o estilos sin cerrar el programa.
   - **Always on Top:** Activa o desactiva si la ventana permanece flotando sobre otras aplicaciones.
   - **Abrir config.json:** Abre tu archivo de configuración en tu editor predeterminado (por ejemplo, Bloc de notas o VS Code).

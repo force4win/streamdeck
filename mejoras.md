@@ -51,10 +51,14 @@ src/
 │   ├── ConfigLoader.h / .cpp   → Parser JSON con soporte para profiles[] y retrocompatibilidad buttons[]
 │   ├── ConfigWriter.h / .cpp   → Serialización AppConfig → config.json (M-01)
 │   ├── SettingsManager.h / .cpp→ Persistencia de posición, perfil activo y toggleStates en settings.json
-│   ├── HotkeyManager.h / .cpp  → Atajos globales RegisterHotKey (M-03)
-│   └── ProfileIO.h / .cpp      → Importar / exportar perfiles .sdprofile (M-06)
+│   ├── HotkeyManager.h / .cpp  → Atajos globales RegisterHotKey (M-03) y atajo del panel (M-17)
+│   ├── ProfileIO.h / .cpp      → Importar / exportar perfiles .sdprofile con miniz (M-06, M-27)
+│   └── ButtonFactory.h / .cpp  → Botones a partir de archivos soltados (M-20)
 ├── exec/
-│   └── ProcessLauncher.h / .cpp→ Ejecución asíncrona de procesos (CreateProcessW, ShellExecuteW)
+│   ├── ProcessLauncher.h / .cpp→ Ejecución de procesos (CreateProcessW, ShellExecuteExW)
+│   ├── ActionRunner.h / .cpp   → Despacho de acciones e hilo de trabajo para keys / macros (M-15, M-16)
+│   ├── KeySender.h / .cpp      → Simulación de teclado con SendInput (M-15)
+│   └── AudioController.h / .cpp→ Volumen y silencio con Core Audio (M-21)
 ├── ui/
 │   ├── IconCache.h / .cpp      → Caché de iconos con GDI+, extracción de .exe via SHGetFileInfoW
 │   ├── GridEngine.h / .cpp     → Motor de renderizado: header, pestañas, rejilla, badges, shimmer, footer
@@ -63,7 +67,14 @@ src/
 └── utils/
     ├── StringUtils.h           → UTF-8↔UTF-16, rutas, detección de URLs
     └── SystemStats.h           → Lectura de CPU (GetSystemTimes) y RAM (GlobalMemoryStatusEx)
+
+tests/
+└── TestMain.cpp                → Tests unitarios del núcleo (M-25), objetivo StreamDeckTests + CTest
+
+.github/workflows/build.yml     → Integración continua: compilación, tests y artefacto (M-26)
 ```
+
+`src/core` + `src/exec` forman la biblioteca estática `sdcore`, compartida por la aplicación y los tests (M-25).
 
 ### Funcionalidades Ya Implementadas
 
@@ -93,14 +104,34 @@ src/
 | Hotkeys globales por botón (M-03) | `HotkeyManager.cpp` | Campo `hotkey`, solo perfil activo, badge `⚠ HK` si falla |
 | Icono en bandeja e instancia única (M-04) | `MainWindow.cpp`, `main.cpp`, `resources/app.ico` | `window.minimizeToTray`, mutex `StreamDeckVirtualMutex` |
 | Botones conmutadores On/Off (M-05) | `Types.h`, `GridEngine.cpp`, `SettingsManager.cpp` | Tipo `toggle`, estado en `settings.json` → `toggleStates` |
-| Importar / Exportar perfiles .sdprofile (M-06) | `ProfileIO.cpp` | ZIP vía PowerShell `System.IO.Compression` |
+| Importar / Exportar perfiles .sdprofile (M-06) | `ProfileIO.cpp` | ZIP con miniz desde M-27 (antes PowerShell) |
 | Auto-inicio con Windows (M-07) | `MainWindow.cpp` | `HKCU\...\Run`, arranca oculto con `--tray` |
+| Pestañas con emoji y ancho adaptativo (M-09) | `GridEngine.cpp` → `ComputeTabLayout()` | Marca compacta "SD" y recorte "…" si no caben |
+| Variables de entorno en rutas y argumentos (M-10) | `StringUtils.h` → `ExpandEnvVars()` | `%USERPROFILE%`, `%APPDATA%`… |
+| `hidden` por defecto según el tipo (M-11) | `ConfigLoader.cpp`, `ConfigWriter.cpp` | exec visible, batch oculto; siempre explícito al guardar |
+| Rotación de streamdeck.log (M-12) | `Logger.cpp` | 1 MB → `streamdeck.log.1` |
+| Posición válida en multi-monitor (M-13) | `MainWindow.cpp` → `FitToWorkArea()` | Al iniciar, al cambiar el tamaño y en `WM_DISPLAYCHANGE` |
+| Escalado DPI y zoom de interfaz (M-14) | `GridEngine.cpp`, `MainWindow.cpp` | Coordenadas lógicas a 96 DPI, `window.uiScale` |
+| Acción "keys" (M-15) | `KeySender.cpp`, `ActionRunner.cpp` | Restaura el foco de la app anterior antes de enviar |
+| Multi-acción / macros (M-16) | `ActionRunner.cpp`, `MainWindow.cpp` | `steps[]`, `delayMs`, `stopOnError` |
+| Atajo global del panel (M-17) | `HotkeyManager.cpp`, `MainWindow.cpp` | `window.toggleHotkey`, id `0x00FF` |
+| Recarga automática de config.json (M-18) | `MainWindow.cpp` → `CheckConfigFileChanged()` | Sin diálogos; errores en el pie |
+| Editar / añadir botón desde el menú contextual (M-19) | `MainWindow.cpp`, `ConfigDialog.cpp` | `ConfigDialogOptions` |
+| Crear botones soltando archivos (M-20) | `ButtonFactory.cpp`, `MainWindow.cpp` | `WM_DROPFILES` |
+| Control de audio (M-21) | `AudioController.cpp` | `mute`, `micMute`, `volumeUp/Down/Set` con estado en vivo |
+| Cambio automático de perfil (M-22) | `MainWindow.cpp` → `AutoSwitchProfileFor()` | `autoSwitch: ["Code.exe"]` |
+| Confirmación antes de ejecutar (M-23) | `MainWindow.cpp` → `TriggerButton()` | Campo `confirm` |
+| Páginas dentro de un perfil (M-24) | `GridEngine.cpp`, `MainWindow.cpp` | "◀ 1/3 ▶" en el pie y rueda del ratón |
+| Tests unitarios (M-25) | `tests/TestMain.cpp`, `CMakeLists.txt` | `ctest --test-dir build --output-on-failure` |
+| Integración continua (M-26) | `.github/workflows/build.yml` | MSYS2 UCRT64 + Ninja, artefacto con la app |
 
 ### Dependencias Externas
 
 | Librería | Versión | Integración |
 |:---|:---|:---|
 | nlohmann/json | 3.11.3 | FetchContent en CMakeLists.txt (descarga automática) |
+| miniz (M-27) | 3.0.2 | FetchContent con `URL_HASH SHA256` (MIT); biblioteca estática `miniz` |
+| Core Audio (M-21) | Windows 10+ | `mmdeviceapi.h` / `endpointvolume.h` vía COM (`ole32`) |
 | GDI+ (Windows) | Sistema | Linked: gdiplus.lib |
 | DWM API | Windows 10+ | Linked: dwmapi.lib |
 
