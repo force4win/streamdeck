@@ -118,7 +118,7 @@ src/
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | ✅ COMPLETADA | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | ✅ COMPLETADA | M-04 |
 | M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | ✅ COMPLETADA | — |
-| M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | ✅ COMPLETADA | — |
 | M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | 🔲 PENDIENTE | — |
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | 🔲 PENDIENTE | — |
 | M-12 | Rotación de streamdeck.log | 🟡 Media | 🔲 PENDIENTE | — |
@@ -852,7 +852,21 @@ Corregir dos fallos visibles en la cabecera: el emoji del perfil (`💻`) se dib
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/GridEngine.cpp` (`ComputeTabLayout()` con caché, `NeedsEmojiFont()`, `MeasureText()`; `GetProfileTabRect()` usa el layout medido; dibujo separado de icono y nombre; marca compacta "SD")  
+> - `src/ui/MainWindow.h/.cpp` (`SetIsolatedMode()`: en modo aislado no se sincroniza el registro de inicio)  
+> - `src/main.cpp` (opción de pruebas `--multi-instance`)  
+>
+> **Notas:**  
+> - El icono del perfil se dibuja con *Segoe UI Emoji* (monocromo: GDI+ no soporta fuentes de color) y el nombre con *Segoe UI*, en una línea con recorte "…".
+> - Ancho natural = icono + nombre medidos con `MeasureString` + márgenes, limitado a 48–160 px. Si no caben, la marca pasa a "SD" y el espacio se reparte (las pestañas cortas mantienen su ancho, las largas comparten el resto).
+> - La zona disponible termina antes del widget de CPU, o antes del pin si la telemetría está desactivada.
+> - El hit-test usa los mismos rectángulos que el dibujo (misma función con caché).
+> - `--multi-instance` permite lanzar una copia aislada para pruebas sin cerrar la instancia del usuario; esa copia no toca `HKCU\...\Run`.
+> - Verificado con capturas: 2 perfiles (caben completos con marca compacta) y 4 perfiles con nombres largos y telemetría (recorte con "…").
 
 ---
 

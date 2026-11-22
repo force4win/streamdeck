@@ -217,6 +217,7 @@ bool MainWindow::IsAutoStartEnabled() const {
 }
 
 void MainWindow::SyncAutoStart() {
+    if (m_isolated) return; // copia de pruebas: no modificar el inicio de Windows
     std::wstring current;
     bool exists = ReadAutoStartValue(current);
 

@@ -23,6 +23,8 @@ public:
     static constexpr const wchar_t* kStartHiddenArg = L"--tray"; // M-07: usado en el arranque automático
 
     bool Initialize(bool startHidden = false);
+    // Modo aislado (--multi-instance): no toca el registro de inicio de Windows
+    void SetIsolatedMode(bool isolated) { m_isolated = isolated; }
     int RunMessageLoop();
 
 private:
@@ -92,6 +94,7 @@ private:
     bool m_trayAdded = false;
     bool m_minimizedToTray = false;
     bool m_exiting = false;
+    bool m_isolated = false;
     bool m_trayBalloonShown = false;
     HICON m_iconSmall = nullptr;
     HICON m_iconLarge = nullptr;

@@ -2,6 +2,7 @@
 #include "utils/StringUtils.h"
 #include <gdiplus.h>
 #include <algorithm>
+#include <vector>
 
 namespace sd {
 
@@ -190,6 +191,139 @@ void DrawTopBevel(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float radius, c
     g.DrawArc(&pen, r.X + r.Width - 3.0f - d, r.Y + 1.0f, d, d, 270.0f, 90.0f);
 }
 
+// ==========================================
+// M-09: Layout de pestañas de perfil
+// ==========================================
+constexpr float kTabFontPt = 8.0f;
+constexpr int kTabMinW = 48;
+constexpr int kTabMaxW = 160;
+constexpr int kTabPadX = 8;      // margen interior a cada lado
+constexpr int kTabIconGap = 4;   // separación icono - nombre
+constexpr int kTabSpacing = 5;
+constexpr int kBrandFullRight = 128;    // borde derecho de la píldora "STREAM DECK"
+constexpr int kBrandCompactRight = 50;  // borde derecho de la píldora compacta "SD"
+
+// true si el texto contiene caracteres que Segoe UI no dibuja (emojis / pictogramas)
+bool NeedsEmojiFont(const std::wstring& text) {
+    for (wchar_t c : text) {
+        if ((c >= 0xD800 && c <= 0xDFFF) || (c >= 0x2190 && c <= 0x2BFF) || c == 0xFE0F) return true;
+    }
+    return false;
+}
+
+struct TabMetrics {
+    float iconW = 0.0f;
+    float nameW = 0.0f;
+};
+
+struct TabLayoutCache {
+    std::wstring key;
+    std::vector<RECT> rects;
+    std::vector<TabMetrics> metrics;
+    bool compactBrand = false;
+};
+
+float MeasureText(Gdiplus::Graphics& g, const std::wstring& text, const Gdiplus::Font& font) {
+    if (text.empty()) return 0.0f;
+    Gdiplus::RectF box;
+    Gdiplus::StringFormat fmt(Gdiplus::StringFormat::GenericTypographic());
+    fmt.SetFormatFlags(fmt.GetFormatFlags() | Gdiplus::StringFormatFlagsMeasureTrailingSpaces);
+    g.MeasureString(text.c_str(), -1, &font, Gdiplus::PointF(0.0f, 0.0f), &fmt, &box);
+    return box.Width;
+}
+
+const TabLayoutCache& ComputeTabLayout(const AppConfig& config, int windowWidth, int headerHeight) {
+    static TabLayoutCache cache;
+
+    std::wstring key = std::to_wstring(windowWidth) + L"|" + (config.window.showSystemStats ? L"S" : L"-");
+    for (const auto& p : config.profiles) key += L"|" + p.icon + L"\x1f" + p.name;
+    if (key == cache.key) return cache;
+
+    cache.key = key;
+    cache.rects.assign(config.profiles.size(), RECT{ 0, 0, 0, 0 });
+    cache.metrics.assign(config.profiles.size(), TabMetrics{});
+    cache.compactBrand = false;
+    if (config.profiles.empty()) return cache;
+
+    // Medir con un contexto de pantalla (mismas fuentes que el renderizado)
+    HDC screenDC = GetDC(nullptr);
+    {
+        Gdiplus::Graphics g(screenDC);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        Gdiplus::FontFamily textFamily(L"Segoe UI");
+        Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
+        Gdiplus::Font textFont(&textFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        Gdiplus::Font emojiFont(&emojiFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        for (size_t i = 0; i < config.profiles.size(); ++i) {
+            const auto& prof = config.profiles[i];
+            if (!prof.icon.empty()) {
+                cache.metrics[i].iconW = MeasureText(g, prof.icon, NeedsEmojiFont(prof.icon) ? emojiFont : textFont) + 1.0f;
+            }
+            cache.metrics[i].nameW = MeasureText(g, prof.name, textFont) + 1.0f;
+        }
+    }
+    ReleaseDC(nullptr, screenDC);
+
+    const int n = static_cast<int>(config.profiles.size());
+    std::vector<int> natural(n);
+    int naturalTotal = 0;
+    for (int i = 0; i < n; ++i) {
+        const auto& m = cache.metrics[i];
+        float content = m.iconW + m.nameW + ((m.iconW > 0.0f && m.nameW > 0.0f) ? kTabIconGap : 0);
+        natural[i] = std::clamp(static_cast<int>(content + 0.99f) + kTabPadX * 2, kTabMinW, kTabMaxW);
+        naturalTotal += natural[i];
+    }
+    naturalTotal += (n - 1) * kTabSpacing;
+
+    // Zona disponible: tras la marca y antes del widget CPU (o del pin si no hay telemetría)
+    const int right = windowWidth - (config.window.showSystemStats ? 144 : 66);
+    int left = kBrandFullRight + 10;
+    if (naturalTotal > right - left) {
+        cache.compactBrand = true;
+        left = kBrandCompactRight + 8;
+    }
+    const int avail = std::max(0, right - left - (n - 1) * kTabSpacing);
+
+    // Reparto "water-filling": las pestañas cortas conservan su ancho natural,
+    // el resto se reparte a partes iguales entre las largas.
+    std::vector<int> widths = natural;
+    int sumNatural = naturalTotal - (n - 1) * kTabSpacing;
+    if (sumNatural > avail) {
+        std::vector<bool> fixed(n, false);
+        int remaining = avail;
+        int open = n;
+        bool changed = true;
+        while (changed && open > 0) {
+            changed = false;
+            int share = remaining / open;
+            for (int i = 0; i < n; ++i) {
+                if (!fixed[i] && natural[i] <= share) {
+                    fixed[i] = true;
+                    widths[i] = natural[i];
+                    remaining -= natural[i];
+                    --open;
+                    changed = true;
+                }
+            }
+        }
+        if (open > 0) {
+            int share = std::max(kTabMinW / 2, remaining / open);
+            for (int i = 0; i < n; ++i) {
+                if (!fixed[i]) widths[i] = share;
+            }
+        }
+    }
+
+    const int tabH = 24;
+    const int tabY = (headerHeight - tabH) / 2;
+    int x = left;
+    for (int i = 0; i < n; ++i) {
+        cache.rects[i] = RECT{ x, tabY, x + widths[i], tabY + tabH };
+        x += widths[i] + kTabSpacing;
+    }
+    return cache;
+}
+
 } // namespace
 
 SIZE GridEngine::CalculateWindowSize(const WindowConfig& cfg) {
@@ -230,22 +364,8 @@ RECT GridEngine::GetProfileTabRect(const AppConfig& config, int profileIndex, in
     if (config.profiles.empty() || profileIndex < 0 || profileIndex >= static_cast<int>(config.profiles.size())) {
         return RECT{ 0, 0, 0, 0 };
     }
-
-    int startX = 138; // Inicia tras la píldora STREAM DECK
-    int tabW = 82;
-    int tabH = 24;
-    int tabY = (kHeaderHeight - tabH) / 2;
-    int spacing = 5;
-
-    int x = startX + profileIndex * (tabW + spacing);
-    // Limitar para que no invada la zona de telemetría a la derecha
-    int maxRight = windowWidth - 175;
-    if (x + tabW > maxRight) {
-        tabW = std::max(55, (maxRight - startX - (static_cast<int>(config.profiles.size()) - 1) * spacing) / static_cast<int>(config.profiles.size()));
-        x = startX + profileIndex * (tabW + spacing);
-    }
-
-    return RECT{ x, tabY, x + tabW, tabY + tabH };
+    // M-09: ancho según el texto real de cada pestaña (ver ComputeTabLayout)
+    return ComputeTabLayout(config, windowWidth, kHeaderHeight).rects[profileIndex];
 }
 
 int GridEngine::HitTestProfileTab(const AppConfig& config, int windowWidth, POINT pt) {
@@ -395,6 +515,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     leftFormat.SetAlignment(Gdiplus::StringAlignmentNear);
     leftFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 
+    // M-09: pestañas en una sola línea, recortadas con "…"
+    Gdiplus::StringFormat tabFormat(Gdiplus::StringFormat::GenericTypographic());
+    tabFormat.SetAlignment(Gdiplus::StringAlignmentNear);
+    tabFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    tabFormat.SetFormatFlags(tabFormat.GetFormatFlags() | Gdiplus::StringFormatFlagsNoWrap);
+    tabFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    Gdiplus::FontFamily emojiTabFamily(L"Segoe UI Emoji");
+    Gdiplus::Font tabEmojiFont(&emojiTabFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+
     // ==========================================
     // 2. Header Bar (36px de altura)
     // ==========================================
@@ -404,8 +533,10 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     Gdiplus::Pen dividerPen(th.divider, 1.0f);
     g.DrawLine(&dividerPen, 0.0f, static_cast<float>(kHeaderHeight), w, static_cast<float>(kHeaderHeight));
 
-    // 2.1 Logo / Marca STREAM DECK
-    Gdiplus::RectF brandRect(10.0f, 6.0f, 118.0f, 24.0f);
+    // 2.1 Logo / Marca STREAM DECK (M-09: versión compacta "SD" si las pestañas no caben)
+    const TabLayoutCache& tabLayout = ComputeTabLayout(config, static_cast<int>(w), kHeaderHeight);
+    const float brandRight = static_cast<float>(tabLayout.compactBrand ? kBrandCompactRight : kBrandFullRight);
+    Gdiplus::RectF brandRect(10.0f, 6.0f, brandRight - 10.0f, 24.0f);
     Gdiplus::SolidBrush brandPillFill(th.pillFill);
     Gdiplus::Pen brandPillStroke(th.pillStroke, 1.0f);
     DrawRoundedRect(g, brandRect, 6.0f, &brandPillFill, &brandPillStroke);
@@ -415,8 +546,8 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     g.FillEllipse(&ledBrush, 17.0f, 15.0f, 6.0f, 6.0f);
 
     Gdiplus::SolidBrush brandTextBrush(th.brandText);
-    Gdiplus::RectF brandTextRect(27.0f, 6.0f, 98.0f, 24.0f);
-    g.DrawString(L"STREAM DECK", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
+    Gdiplus::RectF brandTextRect(27.0f, 6.0f, brandRight - 29.0f, 24.0f);
+    g.DrawString(tabLayout.compactBrand ? L"SD" : L"STREAM DECK", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
 
     // 2.2 Pestañas de Perfiles (si hay perfiles configurados)
     for (size_t i = 0; i < config.profiles.size(); ++i) {
@@ -436,11 +567,27 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         Gdiplus::Pen sPen(tabBorder, isActive ? 1.5f : 1.0f);
         DrawRoundedRect(g, rTab, std::min(6.0f, th.radius), &fBrush, &sPen);
 
+        // M-09: icono con fuente de emojis + nombre en una sola línea con "…" si no cabe
         const auto& prof = config.profiles[i];
-        std::wstring tabLabel = prof.icon.empty() ? prof.name : (prof.icon + L" " + prof.name);
-
+        const TabMetrics& tm = tabLayout.metrics[i];
         Gdiplus::SolidBrush tBrush(isActive ? th.tabTextActive : (isHover ? th.tabTextHover : th.tabTextIdle));
-        g.DrawString(tabLabel.c_str(), -1, &regularFont, rTab, &centerFormat, &tBrush);
+
+        const float innerW = rTab.Width - kTabPadX * 2.0f;
+        const float gap = (tm.iconW > 0.0f && tm.nameW > 0.0f) ? static_cast<float>(kTabIconGap) : 0.0f;
+        const float contentW = tm.iconW + gap + tm.nameW;
+        float cx = rTab.X + kTabPadX + std::max(0.0f, (innerW - contentW) * 0.5f);
+
+        if (!prof.icon.empty()) {
+            const Gdiplus::Font& iconFont = NeedsEmojiFont(prof.icon) ? tabEmojiFont : regularFont;
+            Gdiplus::RectF iconRect(cx, rTab.Y, tm.iconW + 2.0f, rTab.Height);
+            g.DrawString(prof.icon.c_str(), -1, &iconFont, iconRect, &tabFormat, &tBrush);
+            cx += tm.iconW + gap;
+        }
+        float nameW = std::max(0.0f, rTab.X + rTab.Width - kTabPadX - cx);
+        if (nameW > 4.0f && !prof.name.empty()) {
+            Gdiplus::RectF nameRect(cx, rTab.Y, nameW + 2.0f, rTab.Height);
+            g.DrawString(prof.name.c_str(), -1, &regularFont, nameRect, &tabFormat, &tBrush);
+        }
     }
 
     // 2.3 Telemetría en Header: Widget CPU

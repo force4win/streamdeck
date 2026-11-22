@@ -7,8 +7,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR pCmdLine, int) {
     // M-07: "--tray" (usado por el auto-inicio) arranca oculto en la bandeja
     bool startHidden = pCmdLine && wcsstr(pCmdLine, sd::MainWindow::kStartHiddenArg) != nullptr;
 
+    // Opción de desarrollo/pruebas: permite una copia aislada junto a la instancia normal
+    bool multiInstance = pCmdLine && wcsstr(pCmdLine, L"--multi-instance") != nullptr;
+
     // M-04: Instancia única. Si ya hay una en ejecución, pedirle que se muestre y salir.
-    HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, sd::MainWindow::kSingleInstanceMutexName);
+    HANDLE instanceMutex = multiInstance ? nullptr
+                                         : CreateMutexW(nullptr, TRUE, sd::MainWindow::kSingleInstanceMutexName);
     if (instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = FindWindowW(sd::MainWindow::kWindowClassName, nullptr);
         if (existing) {
@@ -31,6 +35,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR pCmdLine, int) {
     int exitCode = 1;
     {
         sd::MainWindow mainWindow(hInstance, baseDir);
+        mainWindow.SetIsolatedMode(multiInstance);
         if (mainWindow.Initialize(startHidden)) {
             exitCode = mainWindow.RunMessageLoop();
         }
