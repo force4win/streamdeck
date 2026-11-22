@@ -121,7 +121,7 @@ src/
 | M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | ✅ COMPLETADA | — |
 | M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | ✅ COMPLETADA | — |
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | ✅ COMPLETADA | — |
-| M-12 | Rotación de streamdeck.log | 🟡 Media | 🔲 PENDIENTE | — |
+| M-12 | Rotación de streamdeck.log | 🟡 Media | ✅ COMPLETADA | — |
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | 🔲 PENDIENTE | — |
 | M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | 🔲 PENDIENTE | — |
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | 🔲 PENDIENTE | M-03 |
@@ -976,7 +976,18 @@ El log crece indefinidamente (el README promete rotación pero no existe). Limit
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Logger.h` (`kMaxLogBytes = 1 MB`, `RotateIfNeeded()`)  
+> - `src/core/Logger.cpp` (antes de cada escritura: si el log supera 1 MB se renombra a `streamdeck.log.1` con `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`)  
+>
+> **Notas:**  
+> - La comprobación se hace dentro del mutex del logger, así que es segura con los hilos de ejecución de acciones.
+> - Máximo ≈ 2 MB en disco (log actual + uno anterior).
+> - Verificado con un programa de prueba que escribe ≈ 2,5 MB: queda `rot.log` < 1 MB y `rot.log.1` ≈ 1 MB.
+> - El README ya mencionaba la rotación; ahora es real.
 
 ---
 

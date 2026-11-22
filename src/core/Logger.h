@@ -13,6 +13,9 @@ enum class LogLevel {
 
 class Logger {
 public:
+    // M-12: al superar este tamaño, streamdeck.log se renombra a streamdeck.log.1
+    static constexpr unsigned long long kMaxLogBytes = 1024ULL * 1024ULL;
+
     static Logger& Instance();
 
     void Init(const std::wstring& logFilePath);
@@ -25,6 +28,7 @@ public:
 
 private:
     Logger() = default;
+    void RotateIfNeeded(); // M-12 (llamar con m_mutex adquirido)
     std::wstring m_logPath;
     std::mutex m_mutex;
     bool m_initialized = false;
