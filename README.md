@@ -2,6 +2,8 @@
 
 Aplicación nativa para Windows desarrollada en **C++20 y Win32 API pura / GDI+**, diseñada para funcionar como un panel de macros y accesos directos virtual (Stream Deck) personalizable. Ejecuta aplicaciones, comandos del sistema, URLs y scripts `.bat` de forma totalmente asíncrona y desacoplada, con un consumo mínimo de memoria (<15 MB de RAM) y arranque instantáneo.
 
+> 📖 **¿Buscas cómo usar la aplicación?** Consulta el **[Manual de Usuario](MANUAL_USUARIO.md)**: interfaz, perfiles, atajos globales, conmutadores, bandeja del sistema, inicio con Windows, exportar/importar perfiles, Editor Visual, referencia completa de `config.json`, recetas y solución de problemas.
+
 ---
 
 ## Características Principales
@@ -24,6 +26,7 @@ StreamDeckVirtual/
 ├── build.cmd                   # Script de compilación automática para CMD / Doble clic
 ├── build.ps1                   # Script de compilación avanzada para PowerShell
 ├── README.md                   # Esta documentación
+├── MANUAL_USUARIO.md           # Manual de usuario detallado
 ├── src/                        # Código fuente C++20
 │   ├── main.cpp                # Punto de entrada de la aplicación Win32 (wWinMain)
 │   ├── core/
