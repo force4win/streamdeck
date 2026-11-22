@@ -74,6 +74,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
         cfg.window.opacity = std::clamp(w.value("opacity", 0.95), 0.2, 1.0);
         cfg.window.theme = w.value("theme", "obsidian");
         cfg.window.showSystemStats = w.value("showSystemStats", true);
+        cfg.window.minimizeToTray = w.value("minimizeToTray", false);
     }
 
     cfg.executingFeedbackMs = std::clamp(j.value("executingFeedbackMs", 800), 100, 5000);

@@ -19,9 +19,16 @@ MainWindow::MainWindow(HINSTANCE hInstance, const std::wstring& baseDir)
     : m_hInstance(hInstance),
       m_baseDir(baseDir),
       m_configPath(baseDir + L"\\config.json"),
-      m_settingsPath(baseDir + L"\\settings.json") {}
+      m_settingsPath(baseDir + L"\\settings.json") {
+    // M-04: mensajes registrados (reinicio de explorer.exe y segunda instancia)
+    m_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
+    m_showInstanceMsg = RegisterWindowMessageW(kShowInstanceMsgName);
+}
 
 MainWindow::~MainWindow() {
+    RemoveTrayIcon();
+    if (m_iconSmall) DestroyIcon(m_iconSmall);
+    if (m_iconLarge) DestroyIcon(m_iconLarge);
     m_iconCache.Shutdown();
 }
 
@@ -43,7 +50,13 @@ bool MainWindow::Initialize() {
         m_settings.activeProfile = 0;
     }
 
-    const wchar_t* className = L"StreamDeckVirtualWindowClass";
+    const wchar_t* className = kWindowClassName;
+
+    // M-04: icono de la aplicación (recurso IDI_TRAYICON)
+    m_iconSmall = static_cast<HICON>(LoadImageW(m_hInstance, MAKEINTRESOURCEW(kAppIconResId), IMAGE_ICON,
+                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+    m_iconLarge = static_cast<HICON>(LoadImageW(m_hInstance, MAKEINTRESOURCEW(kAppIconResId), IMAGE_ICON,
+                                                GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -51,6 +64,8 @@ bool MainWindow::Initialize() {
     wc.lpfnWndProc = MainWindow::WindowProc;
     wc.hInstance = m_hInstance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = m_iconLarge;
+    wc.hIconSm = m_iconSmall;
     wc.lpszClassName = className;
 
     if (!RegisterClassExW(&wc)) {
@@ -104,9 +119,111 @@ bool MainWindow::Initialize() {
     // M-03: Registrar hotkeys globales del perfil activo
     RegisterHotkeys();
 
+    // M-04: Icono en la bandeja del sistema
+    AddTrayIcon();
+
     ShowWindow(m_hwnd, SW_SHOW);
     UpdateWindow(m_hwnd);
     return true;
+}
+
+// ==========================================
+// M-04: System Tray
+// ==========================================
+void MainWindow::AddTrayIcon() {
+    if (!m_hwnd || m_trayAdded) return;
+
+    m_trayIcon = NOTIFYICONDATAW{};
+    m_trayIcon.cbSize = sizeof(m_trayIcon);
+    m_trayIcon.hWnd = m_hwnd;
+    m_trayIcon.uID = kTrayIconId;
+    m_trayIcon.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    m_trayIcon.uCallbackMessage = WM_TRAYICON;
+    m_trayIcon.hIcon = m_iconSmall ? m_iconSmall : LoadIconW(nullptr, IDI_APPLICATION);
+
+    std::wstring tip = L"Stream Deck Virtual";
+    if (m_config.activeProfileIndex >= 0 && m_config.activeProfileIndex < static_cast<int>(m_config.profiles.size())) {
+        tip += L" — " + m_config.profiles[m_config.activeProfileIndex].name;
+    }
+    lstrcpynW(m_trayIcon.szTip, tip.c_str(), ARRAYSIZE(m_trayIcon.szTip));
+
+    if (Shell_NotifyIconW(NIM_ADD, &m_trayIcon)) {
+        m_trayAdded = true;
+    } else {
+        Logger::Instance().Warn("No se pudo agregar el icono a la bandeja del sistema.");
+    }
+}
+
+void MainWindow::RemoveTrayIcon() {
+    if (!m_trayAdded) return;
+    Shell_NotifyIconW(NIM_DELETE, &m_trayIcon);
+    m_trayAdded = false;
+}
+
+void MainWindow::UpdateTrayTooltip() {
+    if (!m_trayAdded) return;
+    std::wstring tip = L"Stream Deck Virtual";
+    if (m_config.activeProfileIndex >= 0 && m_config.activeProfileIndex < static_cast<int>(m_config.profiles.size())) {
+        tip += L" — " + m_config.profiles[m_config.activeProfileIndex].name;
+    }
+    m_trayIcon.uFlags = NIF_TIP;
+    lstrcpynW(m_trayIcon.szTip, tip.c_str(), ARRAYSIZE(m_trayIcon.szTip));
+    Shell_NotifyIconW(NIM_MODIFY, &m_trayIcon);
+}
+
+void MainWindow::ShowFromTray() {
+    if (!m_hwnd) return;
+    m_minimizedToTray = false;
+    ShowWindow(m_hwnd, SW_SHOW);
+    if (IsIconic(m_hwnd)) ShowWindow(m_hwnd, SW_RESTORE);
+    HWND insertAfter = m_settings.alwaysOnTop ? HWND_TOPMOST : HWND_TOP;
+    SetWindowPos(m_hwnd, insertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(m_hwnd);
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::HideToTray() {
+    if (!m_hwnd) return;
+    if (m_dragging) CancelDrag();
+    if (!m_trayAdded) AddTrayIcon();
+    SaveWindowState();
+    ShowWindow(m_hwnd, SW_HIDE);
+    m_minimizedToTray = true;
+
+    // Aviso informativo solo la primera vez por sesión
+    if (m_trayAdded && !m_trayBalloonShown) {
+        m_trayBalloonShown = true;
+        m_trayIcon.uFlags = NIF_INFO;
+        m_trayIcon.dwInfoFlags = NIIF_INFO;
+        lstrcpynW(m_trayIcon.szInfoTitle, L"Stream Deck Virtual", ARRAYSIZE(m_trayIcon.szInfoTitle));
+        lstrcpynW(m_trayIcon.szInfo, L"Sigue ejecutándose en la bandeja. Doble clic para mostrar el panel.",
+                  ARRAYSIZE(m_trayIcon.szInfo));
+        Shell_NotifyIconW(NIM_MODIFY, &m_trayIcon);
+        m_trayIcon.szInfo[0] = L'\0';
+    }
+}
+
+void MainWindow::ShowTrayMenu() {
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+
+    AppendMenuW(menu, MF_STRING, CmdShowFromTray, L"Mostrar panel");
+    SetMenuDefaultItem(menu, CmdShowFromTray, FALSE);
+    AppendMenuW(menu, MF_STRING, CmdReloadConfig, L"Recargar config.json");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, CmdExit, L"Salir");
+
+    POINT pt{};
+    GetCursorPos(&pt);
+    SetForegroundWindow(m_hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, m_hwnd, nullptr);
+    PostMessageW(m_hwnd, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+}
+
+void MainWindow::ExitApplication() {
+    m_exiting = true;
+    if (m_hwnd) DestroyWindow(m_hwnd);
 }
 
 void MainWindow::RegisterHotkeys() {
@@ -169,7 +286,37 @@ LRESULT CALLBACK MainWindow::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPA
 }
 
 LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    // M-04: mensajes registrados dinámicamente (no pueden ir en el switch)
+    if (m_taskbarCreatedMsg != 0 && uMsg == m_taskbarCreatedMsg) {
+        // explorer.exe se reinició: volver a añadir el icono de la bandeja
+        m_trayAdded = false;
+        AddTrayIcon();
+        return 0;
+    }
+    if (m_showInstanceMsg != 0 && uMsg == m_showInstanceMsg) {
+        // Una segunda instancia pidió mostrar esta ventana
+        ShowFromTray();
+        return 0;
+    }
+
     switch (uMsg) {
+        case WM_TRAYICON:
+            if (LOWORD(lParam) == WM_LBUTTONDBLCLK) {
+                ShowFromTray();
+            } else if (LOWORD(lParam) == WM_RBUTTONUP || LOWORD(lParam) == WM_CONTEXTMENU) {
+                ShowTrayMenu();
+            }
+            return 0;
+
+        case WM_CLOSE:
+            // M-04: con minimizeToTray, cerrar (✕ / Alt+F4) solo oculta el panel
+            if (m_config.window.minimizeToTray && !m_exiting) {
+                HideToTray();
+                return 0;
+            }
+            DestroyWindow(m_hwnd);
+            return 0;
+
         case WM_ERASEBKGND:
             return 1;
 
@@ -274,6 +421,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
         case WM_DESTROY:
             m_hotkeyManager.UnregisterAll();
+            RemoveTrayIcon();
             SaveWindowState();
             KillTimer(m_hwnd, kFeedbackTimerId);
             KillTimer(m_hwnd, kAnimTimerId);
@@ -599,6 +747,7 @@ void MainWindow::SelectProfile(int profileIndex) {
 
     m_statusMessage = L"Perfil activo: " + m_config.profiles[profileIndex].name;
     RegisterHotkeys(); // M-03: los hotkeys siguen al perfil activo
+    UpdateTrayTooltip(); // M-04
     SaveWindowState();
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
@@ -694,6 +843,7 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     AppendMenuW(menu, MF_STRING, CmdOpenConfigFile, L"Editar config.json (Manual)");
     AppendMenuW(menu, MF_STRING, CmdOpenLogFile, L"Abrir streamdeck.log");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, CmdHideToTray, L"Ocultar en la bandeja del sistema");
     AppendMenuW(menu, MF_STRING, CmdExit, L"Salir");
 
     SetForegroundWindow(m_hwnd);
@@ -734,7 +884,14 @@ void MainWindow::OnCommand(WORD cmdId) {
             break;
         }
         case CmdExit:
-            PostMessageW(m_hwnd, WM_CLOSE, 0, 0);
+            // M-04: "Salir" cierra realmente la aplicación aunque minimizeToTray esté activo
+            ExitApplication();
+            break;
+        case CmdShowFromTray:
+            ShowFromTray();
+            break;
+        case CmdHideToTray:
+            HideToTray();
             break;
     }
 }
@@ -760,6 +917,7 @@ void MainWindow::ReloadConfiguration() {
     ApplyWindowLayout();
     m_statusMessage = L"Configuracion recargada con exito";
     RegisterHotkeys(); // M-03: re-registrar tras recargar
+    UpdateTrayTooltip(); // M-04
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 

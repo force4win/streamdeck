@@ -102,7 +102,7 @@ src/
 | M-01 | Editor Visual de Configuración (config.json GUI) | 🔴 Alta | ✅ COMPLETADA | — |
 | M-02 | Drag & Drop para Reordenar Botones | 🟡 Media | ✅ COMPLETADA | — |
 | M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | ✅ COMPLETADA | — |
-| M-04 | Icono en System Tray con Minimización | 🟡 Media | 🔲 PENDIENTE | — |
+| M-04 | Icono en System Tray con Minimización | 🟡 Media | ✅ COMPLETADA | — |
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | 🔲 PENDIENTE | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | 🔲 PENDIENTE | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | 🔲 PENDIENTE | M-04 |
@@ -510,11 +510,28 @@ Añadir un **icono en la bandeja del sistema (System Tray / Notification Area)**
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `resources/app.ico` (icono multi-tamaño 16/24/32/48 px, DIB de 32 bits con alfa: rejilla 2×2 de teclas de colores sobre fondo oscuro)  
+> 
+> **Archivos modificados:**  
+> - `resources/app.rc` (recurso `IDI_TRAYICON` = 101 → `app.ico`)  
+> - `src/core/Types.h` (`WindowConfig::minimizeToTray = false`)  
+> - `src/core/ConfigLoader.cpp` / `src/core/ConfigWriter.cpp` (lectura/escritura de `window.minimizeToTray`)  
+> - `src/ui/MainWindow.h` (`NOTIFYICONDATAW m_trayIcon`, `m_minimizedToTray`, `WM_TRAYICON = WM_APP + 1`, `kTrayIconId = 1`, métodos `AddTrayIcon`, `RemoveTrayIcon`, `UpdateTrayTooltip`, `ShowFromTray`, `HideToTray`, `ShowTrayMenu`, `ExitApplication`; comandos `CmdShowFromTray`, `CmdHideToTray`; constantes compartidas de clase/mutex/mensaje)  
+> - `src/ui/MainWindow.cpp` (icono de clase de ventana, icono de bandeja en `Initialize()`, `WM_CLOSE` oculta si `minimizeToTray`, `WM_TRAYICON` con doble clic → mostrar y clic derecho → menú, `TaskbarCreated`, tooltip con el perfil activo, opción "Ocultar en la bandeja del sistema" en el menú contextual)  
+> - `src/main.cpp` (mutex `StreamDeckVirtualMutex`; la segunda instancia envía `StreamDeckVirtual_ShowInstance` a la ventana existente y termina)  
+> - `src/ui/ConfigDialog.cpp` (checkbox "Minimizar a la bandeja del sistema al cerrar")  
+> - `assets/config.json` (clave `"minimizeToTray": false` de ejemplo)  
+> 
+> **Notas:**  
+> - El icono se colocó en `resources/app.ico` (junto a `app.rc` y `app.manifest`) en lugar de `assets/` para que `windres`/`rc` lo resuelvan sin rutas relativas extra.
+> - El icono de bandeja está siempre presente (da acceso rápido al menú); solo el comportamiento de cierre depende de `minimizeToTray`, así que sin esa clave la app sigue cerrándose como antes.
+> - "Salir" (menú contextual o de bandeja) cierra de verdad la app mediante `ExitApplication()` (`m_exiting = true` + `DestroyWindow`).
+> - La primera vez por sesión que se oculta el panel se muestra un globo informativo (`NIF_INFO`).
+> - Los hotkeys globales (M-03) siguen funcionando con el panel oculto en la bandeja.
+> - La segunda instancia llama a `AllowSetForegroundWindow` con el PID de la primera para que esta pueda pasar a primer plano.
 
 ---
 

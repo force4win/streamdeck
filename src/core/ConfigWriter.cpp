@@ -77,6 +77,7 @@ json BuildJsonConfig(const AppConfig& config) {
     jw["opacity"] = config.window.opacity;
     jw["theme"] = config.window.theme;
     jw["showSystemStats"] = config.window.showSystemStats;
+    jw["minimizeToTray"] = config.window.minimizeToTray;
     j["window"] = jw;
 
     j["executingFeedbackMs"] = config.executingFeedbackMs;

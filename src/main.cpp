@@ -4,6 +4,20 @@
 #include <windows.h>
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+    // M-04: Instancia única. Si ya hay una en ejecución, pedirle que se muestre y salir.
+    HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, sd::MainWindow::kSingleInstanceMutexName);
+    if (instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND existing = FindWindowW(sd::MainWindow::kWindowClassName, nullptr);
+        if (existing) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(existing, &pid);
+            AllowSetForegroundWindow(pid);
+            PostMessageW(existing, RegisterWindowMessageW(sd::MainWindow::kShowInstanceMsgName), 0, 0);
+        }
+        CloseHandle(instanceMutex);
+        return 0;
+    }
+
     // Enable Per-Monitor V2 DPI Awareness programmatically as fallback
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
@@ -11,12 +25,18 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     sd::Logger::Instance().Init(baseDir + L"\\streamdeck.log");
     sd::Logger::Instance().Info("=== Iniciando Stream Deck Virtual v1.0 ===");
 
-    sd::MainWindow mainWindow(hInstance, baseDir);
-    if (!mainWindow.Initialize()) {
-        return 1;
+    int exitCode = 1;
+    {
+        sd::MainWindow mainWindow(hInstance, baseDir);
+        if (mainWindow.Initialize()) {
+            exitCode = mainWindow.RunMessageLoop();
+        }
     }
 
-    int exitCode = mainWindow.RunMessageLoop();
     sd::Logger::Instance().Info("=== Cerrando Stream Deck Virtual ===");
+    if (instanceMutex) {
+        ReleaseMutex(instanceMutex);
+        CloseHandle(instanceMutex);
+    }
     return exitCode;
 }

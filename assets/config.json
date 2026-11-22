@@ -7,7 +7,8 @@
     "spacing": 10,
     "opacity": 0.95,
     "theme": "obsidian",
-    "showSystemStats": true
+    "showSystemStats": true,
+    "minimizeToTray": false
   },
   "executingFeedbackMs": 800,
   "profiles": [

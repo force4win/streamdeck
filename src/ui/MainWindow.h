@@ -4,12 +4,19 @@
 #include "ui/IconCache.h"
 #include "core/HotkeyManager.h"
 #include <windows.h>
+#include <shellapi.h>
 #include <string>
 
 namespace sd {
 
 class MainWindow {
 public:
+    // Nombres compartidos con main.cpp para la detección de instancia única (M-04)
+    static constexpr const wchar_t* kWindowClassName = L"StreamDeckVirtualWindowClass";
+    static constexpr const wchar_t* kShowInstanceMsgName = L"StreamDeckVirtual_ShowInstance";
+    static constexpr const wchar_t* kSingleInstanceMutexName = L"StreamDeckVirtualMutex";
+    static constexpr int kAppIconResId = 101; // IDI_TRAYICON en resources/app.rc
+
     MainWindow(HINSTANCE hInstance, const std::wstring& baseDir);
     ~MainWindow();
 
@@ -42,6 +49,15 @@ private:
     void EndDrag(int targetIndex);
     void CancelDrag();
 
+    // M-04: System Tray
+    void AddTrayIcon();
+    void RemoveTrayIcon();
+    void UpdateTrayTooltip();
+    void ShowFromTray();
+    void HideToTray();
+    void ShowTrayMenu();
+    void ExitApplication();
+
     HINSTANCE m_hInstance;
     HWND m_hwnd = nullptr;
     std::wstring m_baseDir;
@@ -68,6 +84,17 @@ private:
     POINT m_dragCursorPos{ 0, 0 };
     uint64_t m_pressStartTick = 0;
 
+    // M-04: System Tray state
+    NOTIFYICONDATAW m_trayIcon{};
+    bool m_trayAdded = false;
+    bool m_minimizedToTray = false;
+    bool m_exiting = false;
+    bool m_trayBalloonShown = false;
+    HICON m_iconSmall = nullptr;
+    HICON m_iconLarge = nullptr;
+    UINT m_taskbarCreatedMsg = 0;
+    UINT m_showInstanceMsg = 0;
+
     std::wstring m_statusMessage;
     int m_cpuPercent = 0;
     int m_ramUsedMB = 0;
@@ -79,13 +106,20 @@ private:
     static constexpr UINT_PTR kAnimTickMs = 25; // ~40 FPS suave para el shimmer
     static constexpr UINT_PTR kStatsTickMs = 2000;
 
+    // M-04
+    static constexpr UINT WM_TRAYICON = WM_APP + 1;
+    static constexpr UINT kTrayIconId = 1;
+
     enum MenuCommand : WORD {
         CmdReloadConfig = 2001,
         CmdToggleTopMost = 2002,
         CmdOpenConfigFile = 2003,
         CmdOpenLogFile = 2004,
         CmdExit = 2005,
-        CmdOpenConfigEditor = 2006
+        CmdOpenConfigEditor = 2006,
+        CmdToggleAutoStart = 2007, // reservado para M-07
+        CmdShowFromTray = 2008,
+        CmdHideToTray = 2009
     };
 };
 

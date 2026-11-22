@@ -65,6 +65,7 @@ struct WindowConfig {
     double opacity = 0.95;
     std::string theme = "obsidian"; // "obsidian", "cyber", "titanium"
     bool showSystemStats = true;
+    bool minimizeToTray = false; // M-04: ✕ / Alt+F4 ocultan en la bandeja en vez de cerrar
 };
 
 struct AppConfig {
