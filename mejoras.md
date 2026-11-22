@@ -81,7 +81,7 @@ src/
 | Soporte de emojis como icono (campo icon = "🐳") | `GridEngine.cpp` | Renderiza con Segoe UI Emoji si longitud ≤ 4 sin '.' ni '\\' |
 | Fallback vectorial por tipo de acción | `GridEngine.cpp` → `DrawFallbackGlyph` | Triángulo (exec), terminal (batch), carpeta (open) |
 | Iconos PNG vectorizados incluidos (64×64 px, RGBA) | `assets/icons/` | calc, terminal, notepad, broom, web, folder |
-| Temas visuales: obsidian, cyber, titanium | `GridEngine.cpp` → Render(), campo `theme` en config | Cambian gradientes de fondo y color de borde de ventana |
+| Temas visuales: obsidian, cyber, titanium (M-08) | `GridEngine.cpp` → `ThemePalette`, campo `theme` en config | Paleta completa por tema: fondo, cabecera, pestañas, botones, textos, pie y radio de esquina |
 | Pin (Always on Top) desde botón de header o menú | `MainWindow.cpp` → `ToggleAlwaysOnTop()` | Persiste en settings.json |
 | Menú contextual con submenú de perfiles | `MainWindow.cpp` → `OnRButtonUp()` | Incluye recargar, editar config, abrir log, salir |
 | Recarga en caliente de config.json | `MainWindow.cpp` → `ReloadConfiguration()` | Desde menú contextual, reconstruye UI completa |
@@ -117,7 +117,7 @@ src/
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | ✅ COMPLETADA | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | ✅ COMPLETADA | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | ✅ COMPLETADA | M-04 |
-| M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | ✅ COMPLETADA | — |
 | M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | 🔲 PENDIENTE | — |
 | M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | 🔲 PENDIENTE | — |
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | 🔲 PENDIENTE | — |
@@ -807,7 +807,19 @@ Los colores semánticos no dependen del tema: verde ejecutando, rojo error, LED 
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/ui/GridEngine.cpp` (`struct ThemePalette`, `MakeObsidian()` / `MakeCyber()` / `MakeTitanium()`, `GetTheme()`, `DrawTopBevel()`; todos los colores fijos de `Render()` sustituidos por la paleta)  
+> - `MANUAL_USUARIO.md` (descripción de los temas)  
+>
+> **Notas:**  
+> - Causa del fallo: el tema solo cambiaba el degradado de fondo (valores casi idénticos) y el borde de la ventana; el resto de la interfaz tenía colores fijos.
+> - Cada tema define también el radio de esquina de los botones (14 / 5 / 10 px) y el grosor del borde de ventana.
+> - Colores semánticos sin cambio: verde ejecutando, rojo error, LED de conmutador, acentos de botón, colores de CPU.
+> - Verificado con capturas de pantalla de los tres temas en una copia aislada de la aplicación.
+> - El código se incluyó en el commit `c9a8ac7` ("Funcionando v1.1.0"); este registro documenta el cambio.
 
 ---
 
@@ -998,7 +1010,7 @@ Nuevo tipo de acción que simula pulsaciones de teclado en la aplicación activa
 ```json
 "action": { "type": "keys", "keys": "Ctrl+Shift+M" }
 "action": { "type": "keys", "keys": "Ctrl+C, Alt+Tab, Ctrl+V" }
-"action": { "type": "keys", "text": "Saludos cordiales,\nÁlvaro" }
+"action": { "type": "keys", "text": "Un saludo,\nEl equipo" }
 ```
 
 - `keys`: una o varias combinaciones separadas por comas (misma sintaxis que los hotkeys de M-03), pulsadas en orden.
