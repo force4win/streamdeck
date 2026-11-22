@@ -136,7 +136,7 @@ src/
 | M-24 | Páginas dentro de un Perfil | 🟢 Baja | ✅ COMPLETADA | — |
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | ✅ COMPLETADA | — |
 | M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | ✅ COMPLETADA | M-25 |
-| M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | 🔲 PENDIENTE | M-06 |
+| M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | ✅ COMPLETADA | M-06 |
 
 ---
 
@@ -1666,4 +1666,15 @@ Eliminar la dependencia de PowerShell al exportar/importar perfiles: es lenta (1
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `CMakeLists.txt` (proyecto con lenguajes `C CXX`; `FetchContent` de miniz 3.0.2 con `URL_HASH SHA256`; biblioteca estática `miniz` enlazada a `sdcore`)  
+> - `src/core/ProfileIO.cpp` (`ZipDirectory()` / `UnzipToDirectory()` con `mz_zip_writer_*` / `mz_zip_reader_*` en memoria; se eliminaron `RunPowerShell`, `PsQuote`, `Base64Encode` y el tiempo de espera de PowerShell)  
+>
+> **Notas:**  
+> - Todo el ZIP se crea y se lee en memoria y los archivos se escriben con `std::filesystem`, de modo que las rutas Unicode no dependen de `fopen`. Los nombres internos van en UTF-8 (bit 11 activado).
+> - Seguridad al importar: se rechazan entradas con ruta absoluta, unidad o `..` (zip-slip) y paquetes de más de 200 MB descomprimidos.
+> - El formato `.sdprofile` no cambia: los paquetes creados con la versión anterior (PowerShell) se siguen importando.
+> - Verificado con un programa de prueba: exportar e importar un perfil "Perfil ñ 💻" con icono `terminal ñ.png` y script usados también en un paso de macro, en rutas con espacios, `ñ` y `&`; importar un paquete antiguo creado con `System.IO.Compression.ZipFile`; y un ZIP con `../evil.txt`, que se rechaza sin escribir fuera de la carpeta de destino.

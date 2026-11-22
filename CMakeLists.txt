@@ -4,7 +4,7 @@ if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
 
-project(StreamDeckVirtual VERSION 1.0.0 LANGUAGES CXX)
+project(StreamDeckVirtual VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,21 @@ FetchContent_Declare(
     URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
 )
 FetchContent_MakeAvailable(nlohmann_json)
+
+# M-27: miniz (MIT) para crear y leer los paquetes .sdprofile sin PowerShell
+FetchContent_Declare(
+    miniz
+    URL https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
+    URL_HASH SHA256=ada38db0b703a56d3dd6d57bf84a9c5d664921d870d8fea4db153979fb5332c5
+)
+FetchContent_MakeAvailable(miniz)
+add_library(miniz STATIC ${miniz_SOURCE_DIR}/miniz.c)
+target_include_directories(miniz PUBLIC ${miniz_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(miniz PRIVATE /W0)
+else()
+    target_compile_options(miniz PRIVATE -w -O2)
+endif()
 
 # M-25: núcleo sin interfaz (configuración, atajos, ejecución) compartido por la app y los tests
 set(CORE_SOURCES
@@ -48,6 +63,7 @@ add_library(sdcore STATIC ${CORE_SOURCES})
 target_include_directories(sdcore PUBLIC src)
 target_link_libraries(sdcore PUBLIC
     nlohmann_json::nlohmann_json
+    miniz
     user32
     shell32
     shlwapi

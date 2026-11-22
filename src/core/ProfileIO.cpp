@@ -3,6 +3,7 @@
 #include "core/ConfigWriter.h"
 #include "core/Logger.h"
 #include "utils/StringUtils.h"
+#include "miniz.h" // M-27
 
 #include <commdlg.h>
 #include <algorithm>
@@ -19,7 +20,6 @@ namespace sd {
 
 namespace {
 
-constexpr DWORD kPowerShellTimeoutMs = 120000;
 
 // ------------------------------------------------------------
 // Utilidades de cadenas y rutas
@@ -62,86 +62,138 @@ bool HasExtension(const std::wstring& path, std::initializer_list<const wchar_t*
     return false;
 }
 
-std::wstring PsQuote(const std::wstring& s) {
-    std::wstring out = L"'";
-    for (wchar_t c : s) {
-        out += c;
-        if (c == L'\'') out += L'\'';
-    }
-    return out + L"'";
+// ------------------------------------------------------------
+// M-27: ZIP con miniz (sin PowerShell). Todo en memoria para soportar rutas Unicode.
+// ------------------------------------------------------------
+constexpr unsigned long long kMaxUnzippedBytes = 200ULL * 1024ULL * 1024ULL; // protección contra "bombas ZIP"
+
+bool ReadWholeFile(const fs::path& p, std::string& out) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f.is_open()) return false;
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    out = ss.str();
+    return true;
 }
 
-std::string Base64Encode(const unsigned char* data, size_t len) {
-    static const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve(((len + 2) / 3) * 4);
-    for (size_t i = 0; i < len; i += 3) {
-        unsigned v = data[i] << 16;
-        if (i + 1 < len) v |= data[i + 1] << 8;
-        if (i + 2 < len) v |= data[i + 2];
-        out += tbl[(v >> 18) & 63];
-        out += tbl[(v >> 12) & 63];
-        out += (i + 1 < len) ? tbl[(v >> 6) & 63] : '=';
-        out += (i + 2 < len) ? tbl[v & 63] : '=';
-    }
-    return out;
+bool WriteWholeFile(const fs::path& p, const void* data, size_t size) {
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    if (!f.is_open()) return false;
+    f.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    return f.good();
 }
 
-// Ejecuta un script de PowerShell oculto (vía -EncodedCommand para soportar rutas Unicode)
-bool RunPowerShell(const std::wstring& script, std::wstring& outError) {
-    std::wstring b64 = utils::Utf8ToWide(Base64Encode(reinterpret_cast<const unsigned char*>(script.data()),
-                                                      script.size() * sizeof(wchar_t)));
-
-    wchar_t sysDir[MAX_PATH] = { 0 };
-    GetSystemDirectoryW(sysDir, MAX_PATH);
-    std::wstring psExe = std::wstring(sysDir) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
-
-    std::wstring cmdLine = L"\"" + psExe + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + b64;
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-
-    if (!CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                        nullptr, nullptr, &si, &pi)) {
-        outError = L"No se pudo iniciar PowerShell (error " + std::to_wstring(GetLastError()) + L").";
-        return false;
+// Rechaza entradas peligrosas del ZIP (zip-slip): rutas absolutas, unidades o componentes ".."
+bool IsSafeArchivePath(const std::wstring& rel) {
+    if (rel.empty() || rel[0] == L'/' || rel[0] == L'\\' || rel.find(L':') != std::wstring::npos) return false;
+    for (const auto& part : fs::path(rel)) {
+        if (part == L"..") return false;
     }
-
-    DWORD wait = WaitForSingleObject(pi.hProcess, kPowerShellTimeoutMs);
-    DWORD exitCode = 1;
-    if (wait == WAIT_OBJECT_0) {
-        GetExitCodeProcess(pi.hProcess, &exitCode);
-    } else {
-        TerminateProcess(pi.hProcess, 1);
-        outError = L"La operación ZIP tardó demasiado y fue cancelada.";
-    }
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-
-    if (wait == WAIT_OBJECT_0 && exitCode != 0) {
-        outError = L"PowerShell devolvió el código de error " + std::to_wstring(exitCode) + L".";
-    }
-    return wait == WAIT_OBJECT_0 && exitCode == 0;
+    return true;
 }
 
 bool ZipDirectory(const std::wstring& srcDir, const std::wstring& destFile, std::wstring& outError) {
-    std::wstring script =
-        L"$ErrorActionPreference='Stop';"
-        L"Add-Type -AssemblyName System.IO.Compression.FileSystem;"
-        L"if (Test-Path -LiteralPath " + PsQuote(destFile) + L") { Remove-Item -LiteralPath " + PsQuote(destFile) + L" -Force };"
-        L"[System.IO.Compression.ZipFile]::CreateFromDirectory(" + PsQuote(srcDir) + L", " + PsQuote(destFile) + L")";
-    return RunPowerShell(script, outError);
+    mz_zip_archive zip{};
+    if (!mz_zip_writer_init_heap(&zip, 0, 64 * 1024)) {
+        outError = L"No se pudo inicializar el compresor ZIP.";
+        return false;
+    }
+
+    std::error_code ec;
+    bool ok = true;
+    for (const auto& entry : fs::recursive_directory_iterator(fs::path(srcDir), ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        std::wstring rel = fs::relative(entry.path(), fs::path(srcDir), ec).generic_wstring();
+        std::string data;
+        if (ec || !ReadWholeFile(entry.path(), data)) {
+            outError = L"No se pudo leer: " + entry.path().wstring();
+            ok = false;
+            break;
+        }
+        std::string name = utils::WideToUtf8(rel); // nombres UTF-8 dentro del ZIP
+        if (!mz_zip_writer_add_mem(&zip, name.c_str(), data.data(), data.size(), MZ_DEFAULT_COMPRESSION)) {
+            outError = L"No se pudo añadir al ZIP: " + rel;
+            ok = false;
+            break;
+        }
+    }
+    if (ok && ec) {
+        outError = L"No se pudo recorrer la carpeta temporal del perfil.";
+        ok = false;
+    }
+
+    void* buffer = nullptr;
+    size_t size = 0;
+    if (ok && !mz_zip_writer_finalize_heap_archive(&zip, &buffer, &size)) {
+        outError = L"No se pudo finalizar el archivo ZIP.";
+        ok = false;
+    }
+    mz_zip_writer_end(&zip);
+
+    if (ok && !WriteWholeFile(fs::path(destFile), buffer, size)) {
+        outError = L"No se pudo escribir el archivo: " + destFile;
+        ok = false;
+    }
+    if (buffer) mz_free(buffer);
+    return ok;
 }
 
 bool UnzipToDirectory(const std::wstring& srcFile, const std::wstring& destDir, std::wstring& outError) {
-    std::wstring script =
-        L"$ErrorActionPreference='Stop';"
-        L"Add-Type -AssemblyName System.IO.Compression.FileSystem;"
-        L"[System.IO.Compression.ZipFile]::ExtractToDirectory(" + PsQuote(srcFile) + L", " + PsQuote(destDir) + L")";
-    return RunPowerShell(script, outError);
+    std::string archive;
+    if (!ReadWholeFile(fs::path(srcFile), archive)) {
+        outError = L"No se pudo leer el archivo: " + srcFile;
+        return false;
+    }
+
+    mz_zip_archive zip{};
+    if (!mz_zip_reader_init_mem(&zip, archive.data(), archive.size(), 0)) {
+        outError = L"El archivo no es un paquete .sdprofile válido (ZIP dañado o de otro formato).";
+        return false;
+    }
+
+    bool ok = true;
+    unsigned long long total = 0;
+    const mz_uint count = mz_zip_reader_get_num_files(&zip);
+    for (mz_uint i = 0; i < count && ok; ++i) {
+        mz_zip_archive_file_stat st{};
+        if (!mz_zip_reader_file_stat(&zip, i, &st)) {
+            outError = L"Entrada ZIP ilegible.";
+            ok = false;
+            break;
+        }
+        if (mz_zip_reader_is_file_a_directory(&zip, i)) continue;
+
+        std::wstring rel = utils::Utf8ToWide(st.m_filename);
+        if (!IsSafeArchivePath(rel)) {
+            outError = L"El paquete contiene una ruta no permitida: " + rel;
+            ok = false;
+            break;
+        }
+        total += st.m_uncomp_size;
+        if (total > kMaxUnzippedBytes) {
+            outError = L"El paquete es demasiado grande (más de 200 MB descomprimido).";
+            ok = false;
+            break;
+        }
+
+        size_t size = 0;
+        void* data = mz_zip_reader_extract_to_heap(&zip, i, &size, 0);
+        if (!data) {
+            outError = L"No se pudo descomprimir: " + rel;
+            ok = false;
+            break;
+        }
+        fs::path target = fs::path(destDir) / fs::path(rel);
+        std::error_code ec;
+        fs::create_directories(target.parent_path(), ec);
+        if (!WriteWholeFile(target, data, size)) {
+            outError = L"No se pudo escribir: " + target.wstring();
+            ok = false;
+        }
+        mz_free(data);
+    }
+    mz_zip_reader_end(&zip);
+    return ok;
 }
 
 fs::path MakeTempDir(const wchar_t* prefix) {
