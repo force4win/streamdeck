@@ -123,7 +123,7 @@ src/
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | ✅ COMPLETADA | — |
 | M-12 | Rotación de streamdeck.log | 🟡 Media | ✅ COMPLETADA | — |
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | ✅ COMPLETADA | — |
-| M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | 🔲 PENDIENTE | — |
+| M-14 | Escalado DPI Completo (Per-Monitor V2) | 🟡 Media | ✅ COMPLETADA | — |
 | M-15 | Acción "Enviar Teclas" (keys) | 🔴 Alta | 🔲 PENDIENTE | M-03 |
 | M-16 | Multi-Acción / Macros (multi) | 🟡 Media | 🔲 PENDIENTE | M-15 |
 | M-17 | Atajo Global para Mostrar/Ocultar el Panel | 🟡 Media | 🔲 PENDIENTE | M-03, M-04 |
@@ -1053,7 +1053,22 @@ Con escalado de Windows al 125–200 %, los botones (`buttonSize` en píxeles f�
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`WindowConfig::uiScale = 1.0`)  
+> - `src/core/ConfigLoader.cpp` / `ConfigWriter.cpp` (`window.uiScale`, rango 0.75 – 2.0)  
+> - `src/ui/GridEngine.cpp` (`Render()` dibuja en coordenadas lógicas con `ScaleTransform(físico/lógico)`; fuentes en `UnitPixel` equivalentes a los puntos anteriores a 96 DPI)  
+> - `src/ui/MainWindow.h/.cpp` (`m_scale`, `UpdateDpiScale()`, `PhysicalWindowSize()`, `ToLogical()`, `LogicalWidth()`; conversión del ratón en `WM_NCHITTEST`, `WM_MOUSEMOVE`, `WM_LBUTTONDOWN/UP`; `WM_DPICHANGED`; tamaño físico al crear la ventana y en `ApplyWindowLayout()`)  
+> - `src/ui/ConfigDialog.cpp` (control "Escala interfaz" 75 – 200 % en la pestaña Apariencia)  
+>
+> **Notas:**  
+> - Coordenadas lógicas = las de `config.json` (96 DPI). Escala física = `DPI/96 × uiScale`.
+> - `ToLogical()` usa exactamente la proporción de la `ScaleTransform` (cliente físico / tamaño lógico), así que dibujo y hit-test coinciden sin errores de redondeo.
+> - Se añadió `window.uiScale` (no estaba en la especificación): zoom manual para pantallas grandes o pequeñas, y permite comprobar el escalado en un monitor al 100 %.
+> - Al pasar a un monitor con otro DPI (`WM_DPICHANGED`) se usa la posición sugerida por Windows y el tamaño se recalcula.
+> - Verificado con capturas: 100 % idéntico al aspecto anterior (460×282); 150 % → 690×423 con texto nítido; un clic simulado en la pestaña 2 a 150 % cambia de perfil correctamente.
 
 ---
 

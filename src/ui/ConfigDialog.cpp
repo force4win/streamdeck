@@ -46,6 +46,8 @@ enum ControlIds : int {
     IDC_LABEL_FEEDBACK_VAL,
     IDC_CHECK_TRAY,
     IDC_CHECK_AUTOSTART,
+    IDC_SLIDER_UISCALE,     // M-14
+    IDC_LABEL_UISCALE_VAL,
 
     // Tab 2: Perfiles
     IDC_LIST_PROFILES = 200,
@@ -131,6 +133,7 @@ struct DialogState {
     HWND hCheckTray = nullptr; // M-04
     HWND hCheckAutoStart = nullptr; // M-07
     HWND hSliderFeedback = nullptr, hLabelFeedbackVal = nullptr;
+    HWND hSliderUiScale = nullptr, hLabelUiScaleVal = nullptr; // M-14
 
     // Tab 1
     HWND hListProfiles = nullptr;
@@ -232,6 +235,10 @@ void UpdateSliderLabels(DialogState& state) {
     SetWindowTextW(state.hLabelSpacingVal, (std::to_wstring(spc) + L" px").c_str());
     SetWindowTextW(state.hLabelOpacityVal, (std::to_wstring(opc) + L" %").c_str());
     SetWindowTextW(state.hLabelFeedbackVal, (std::to_wstring(fdbk) + L" ms").c_str());
+    if (state.hSliderUiScale) {
+        int scalePct = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0));
+        SetWindowTextW(state.hLabelUiScaleVal, (std::to_wstring(scalePct) + L" %").c_str());
+    }
 }
 
 void SwitchTab(DialogState& state, int newTab) {
@@ -594,6 +601,7 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.minimizeToTray = (SendMessageW(state.hCheckTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.autoStart = (SendMessageW(state.hCheckAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
+    state.editConfig.window.uiScale = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0)) / 100.0; // M-14
 
     // 2. Tab Perfiles (guardar perfil seleccionado)
     if (state.selectedProfile >= 0 && state.selectedProfile < static_cast<int>(state.editConfig.profiles.size())) {
@@ -722,6 +730,15 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             yOff += 28;
             pState->hCheckAutoStart = AddTab0(CreateWindowExW(0, L"BUTTON", L"Iniciar con Windows (arranca oculto en la bandeja)", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 380, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_AUTOSTART), cs->hInstance, nullptr));
             SendMessageW(pState->hCheckAutoStart, BM_SETCHECK, pState->editConfig.window.autoStart ? BST_CHECKED : BST_UNCHECKED, 0);
+
+            // M-14: escala de la interfaz (columna derecha)
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Escala interfaz:", WS_CHILD, 450, 50, 110, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderUiScale = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 450, 72, 170, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_UISCALE), cs->hInstance, nullptr));
+            pState->hLabelUiScaleVal = AddTab0(CreateWindowExW(0, L"STATIC", L"100 %", WS_CHILD, 625, 74, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_UISCALE_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderUiScale, TBM_SETRANGE, TRUE, MAKELPARAM(75, 200));
+            SendMessageW(pState->hSliderUiScale, TBM_SETPAGESIZE, 0, 25);
+            SendMessageW(pState->hSliderUiScale, TBM_SETPOS, TRUE, static_cast<int>(pState->editConfig.window.uiScale * 100.0 + 0.5));
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Se suma al escalado de Windows (100 % = tamaño normal).", WS_CHILD, 450, 100, 240, 36, hWnd, nullptr, cs->hInstance, nullptr));
 
             UpdateSliderLabels(*pState);
 

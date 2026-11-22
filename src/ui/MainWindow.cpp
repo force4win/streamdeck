@@ -215,6 +215,14 @@ bool MainWindow::Initialize(bool startHidden) {
         return false;
     }
 
+    // M-14: ajustar el tamaño físico al DPI del monitor donde se creó la ventana
+    UpdateDpiScale();
+    {
+        SIZE phys = PhysicalWindowSize();
+        SetWindowPos(m_hwnd, nullptr, 0, 0, phys.cx, phys.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        EnsureWindowOnScreen();
+    }
+
     // Activar efectos modernos de Windows 11 (Mica / Dark Mode / Rounded Corners)
     UpdateBackdropEffect();
 
@@ -495,10 +503,9 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         case WM_NCHITTEST: {
             POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
             ScreenToClient(m_hwnd, &pt);
+            pt = ToLogical(pt); // M-14
 
-            RECT clientRect{};
-            GetClientRect(m_hwnd, &clientRect);
-            int winWidth = clientRect.right - clientRect.left;
+            int winWidth = LogicalWidth(); // M-14
 
             // Comprobar si está en el área arrastrable del header
             if (GridEngine::IsInHeaderDraggableArea(m_config, winWidth, pt)) {
@@ -508,7 +515,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         }
 
         case WM_MOUSEMOVE: {
-            POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            POINT pt = ToLogical(POINT{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }); // M-14
             OnMouseMove(pt);
             return 0;
         }
@@ -534,13 +541,13 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         }
 
         case WM_LBUTTONDOWN: {
-            POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            POINT pt = ToLogical(POINT{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }); // M-14
             OnLButtonDown(pt);
             return 0;
         }
 
         case WM_LBUTTONUP: {
-            POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            POINT pt = ToLogical(POINT{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }); // M-14
             OnLButtonUp(pt);
             return 0;
         }
@@ -586,6 +593,17 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         case WM_EXITSIZEMOVE:
             SaveWindowState();
             return 0;
+
+        case WM_DPICHANGED: {
+            // M-14: el panel pasó a un monitor con otro escalado
+            UpdateDpiScale(LOWORD(wParam));
+            const RECT* suggested = reinterpret_cast<const RECT*>(lParam);
+            SIZE phys = PhysicalWindowSize();
+            SetWindowPos(m_hwnd, nullptr, suggested->left, suggested->top, phys.cx, phys.cy,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+            InvalidateRect(m_hwnd, nullptr, FALSE);
+            return 0;
+        }
 
         case WM_DISPLAYCHANGE:
             // M-13: cambió la resolución o se desconectó un monitor
@@ -685,9 +703,7 @@ void MainWindow::OnMouseMove(POINT pt) {
         }
     }
 
-    RECT clientRect{};
-    GetClientRect(m_hwnd, &clientRect);
-    int winWidth = clientRect.right - clientRect.left;
+    int winWidth = LogicalWidth(); // M-14
 
     bool needsRepaint = false;
 
@@ -742,9 +758,7 @@ void MainWindow::OnMouseMove(POINT pt) {
 }
 
 void MainWindow::OnLButtonDown(POINT pt) {
-    RECT clientRect{};
-    GetClientRect(m_hwnd, &clientRect);
-    int winWidth = clientRect.right - clientRect.left;
+    int winWidth = LogicalWidth(); // M-14
 
     // Clic en Cerrar
     RECT rClose = GridEngine::GetCloseButtonRect(winWidth);
@@ -1202,12 +1216,39 @@ void MainWindow::ToggleAlwaysOnTop() {
 }
 
 void MainWindow::ApplyWindowLayout() {
-    SIZE winSize = GridEngine::CalculateWindowSize(m_config.window);
+    UpdateDpiScale(); // M-14: uiScale puede haber cambiado
+    SIZE winSize = PhysicalWindowSize();
     HWND insertAfter = m_settings.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST;
     SetWindowPos(m_hwnd, insertAfter, 0, 0, winSize.cx, winSize.cy, SWP_NOMOVE | SWP_NOACTIVATE);
 
     UpdateBackdropEffect();
     EnsureWindowOnScreen(); // M-13: un panel más grande puede salirse de la pantalla
+}
+
+// ==========================================
+// M-14: Escalado DPI
+// ==========================================
+void MainWindow::UpdateDpiScale(UINT dpi) {
+    if (dpi == 0) dpi = m_hwnd ? GetDpiForWindow(m_hwnd) : 96;
+    if (dpi == 0) dpi = 96;
+    m_scale = (static_cast<double>(dpi) / 96.0) * m_config.window.uiScale;
+}
+
+SIZE MainWindow::PhysicalWindowSize() const {
+    SIZE logical = GridEngine::CalculateWindowSize(m_config.window);
+    return SIZE{ static_cast<LONG>(logical.cx * m_scale + 0.5), static_cast<LONG>(logical.cy * m_scale + 0.5) };
+}
+
+int MainWindow::LogicalWidth() const {
+    return GridEngine::CalculateWindowSize(m_config.window).cx;
+}
+
+POINT MainWindow::ToLogical(POINT clientPt) const {
+    RECT rc{};
+    if (!m_hwnd || !GetClientRect(m_hwnd, &rc) || rc.right <= 0 || rc.bottom <= 0) return clientPt;
+    SIZE logical = GridEngine::CalculateWindowSize(m_config.window);
+    // Misma proporción que la ScaleTransform de GridEngine::Render
+    return POINT{ MulDiv(clientPt.x, logical.cx, rc.right), MulDiv(clientPt.y, logical.cy, rc.bottom) };
 }
 
 void MainWindow::EnsureWindowOnScreen() {

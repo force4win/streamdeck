@@ -194,7 +194,7 @@ void DrawTopBevel(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float radius, c
 // ==========================================
 // M-09: Layout de pestañas de perfil
 // ==========================================
-constexpr float kTabFontPt = 8.0f;
+constexpr float kTabFontPx = 8.0f * 96.0f / 72.0f; // M-14: 8 pt a 96 DPI, en píxeles lógicos
 constexpr int kTabMinW = 48;
 constexpr int kTabMaxW = 160;
 constexpr int kTabPadX = 8;      // margen interior a cada lado
@@ -252,8 +252,8 @@ const TabLayoutCache& ComputeTabLayout(const AppConfig& config, int windowWidth,
         g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
         Gdiplus::FontFamily textFamily(L"Segoe UI");
         Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
-        Gdiplus::Font textFont(&textFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-        Gdiplus::Font emojiFont(&emojiFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+        Gdiplus::Font textFont(&textFamily, kTabFontPx, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        Gdiplus::Font emojiFont(&emojiFamily, kTabFontPx, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
         for (size_t i = 0; i < config.profiles.size(); ++i) {
             const auto& prof = config.profiles[i];
             if (!prof.icon.empty()) {
@@ -483,8 +483,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
 
-    float w = static_cast<float>(clientRect.right - clientRect.left);
-    float h = static_cast<float>(clientRect.bottom - clientRect.top);
+    // M-14: todo se dibuja en coordenadas lógicas (96 DPI) y se escala al tamaño físico real
+    const SIZE logical = CalculateWindowSize(config.window);
+    const float physW = static_cast<float>(clientRect.right - clientRect.left);
+    const float physH = static_cast<float>(clientRect.bottom - clientRect.top);
+    float w = static_cast<float>(logical.cx);
+    float h = static_cast<float>(logical.cy);
+    if (physW > 0.0f && physH > 0.0f) {
+        g.ScaleTransform(physW / w, physH / h);
+    }
 
     // ==========================================
     // 1. Fondo de Ventana Fluent Glass
@@ -502,10 +509,12 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     g.DrawRectangle(&winBorderPen, 0.5f, 0.5f, w - 1.0f, h - 1.0f);
 
     Gdiplus::FontFamily fontFamily(L"Segoe UI");
-    Gdiplus::Font headerFont(&fontFamily, 8.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
-    Gdiplus::Font regularFont(&fontFamily, 8.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-    Gdiplus::Font smallFont(&fontFamily, 7.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
-    Gdiplus::Font badgeFont(&fontFamily, 6.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPoint);
+    // M-14: tamaños en píxeles lógicos (pt × 96/72); la ScaleTransform los adapta al DPI real
+    constexpr float kPt = 96.0f / 72.0f;
+    Gdiplus::Font headerFont(&fontFamily, 8.0f * kPt, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font regularFont(&fontFamily, 8.0f * kPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+    Gdiplus::Font smallFont(&fontFamily, 7.0f * kPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+    Gdiplus::Font badgeFont(&fontFamily, 6.5f * kPt, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
 
     Gdiplus::StringFormat centerFormat;
     centerFormat.SetAlignment(Gdiplus::StringAlignmentCenter);
@@ -522,7 +531,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     tabFormat.SetFormatFlags(tabFormat.GetFormatFlags() | Gdiplus::StringFormatFlagsNoWrap);
     tabFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     Gdiplus::FontFamily emojiTabFamily(L"Segoe UI Emoji");
-    Gdiplus::Font tabEmojiFont(&emojiTabFamily, kTabFontPt, Gdiplus::FontStyleRegular, Gdiplus::UnitPoint);
+    Gdiplus::Font tabEmojiFont(&emojiTabFamily, kTabFontPx, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
     // ==========================================
     // 2. Header Bar (36px de altura)

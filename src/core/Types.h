@@ -78,6 +78,7 @@ struct WindowConfig {
     bool showSystemStats = true;
     bool minimizeToTray = false; // M-04: ✕ / Alt+F4 ocultan en la bandeja en vez de cerrar
     bool autoStart = false;      // M-07: registrar en HKCU\...\Run al iniciar Windows
+    double uiScale = 1.0;        // M-14: zoom manual de la interfaz (0.75 - 2.0), además del DPI
 };
 
 struct AppConfig {

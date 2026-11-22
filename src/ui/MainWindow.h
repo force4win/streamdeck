@@ -45,6 +45,12 @@ private:
     void SelectProfile(int profileIndex);
     void ApplyWindowLayout();
     void EnsureWindowOnScreen(); // M-13: recoloca el panel si quedó fuera de los monitores
+
+    // M-14: DPI. Coordenadas lógicas = las de config.json a 96 DPI.
+    void UpdateDpiScale(UINT dpi = 0);
+    SIZE PhysicalWindowSize() const;
+    POINT ToLogical(POINT clientPt) const;
+    int LogicalWidth() const;
     void SaveWindowState();
     void UpdateBackdropEffect();
     void RegisterHotkeys();   // M-03
@@ -96,6 +102,7 @@ private:
     bool m_minimizedToTray = false;
     bool m_exiting = false;
     bool m_isolated = false;
+    double m_scale = 1.0; // M-14: (DPI / 96) × window.uiScale
     bool m_trayBalloonShown = false;
     HICON m_iconSmall = nullptr;
     HICON m_iconLarge = nullptr;
