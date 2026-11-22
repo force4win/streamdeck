@@ -8,7 +8,8 @@
     "opacity": 0.95,
     "theme": "obsidian",
     "showSystemStats": true,
-    "minimizeToTray": false
+    "minimizeToTray": false,
+    "autoStart": false
   },
   "executingFeedbackMs": 800,
   "profiles": [

@@ -16,6 +16,74 @@
 
 namespace sd {
 
+namespace {
+
+// ==========================================
+// M-07: Helpers de registro para el auto-inicio
+// ==========================================
+constexpr const wchar_t* kRunKeyPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr const wchar_t* kRunValueName = L"StreamDeckVirtual";
+
+std::wstring GetExecutablePath() {
+    std::wstring buffer(MAX_PATH, L'\0');
+    for (;;) {
+        DWORD len = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (len == 0) return L"";
+        if (len < buffer.size()) {
+            buffer.resize(len);
+            return buffer;
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+}
+
+// Comando registrado: ruta absoluta entre comillas + argumento para arrancar oculto en la bandeja
+std::wstring BuildAutoStartCommand() {
+    return L"\"" + GetExecutablePath() + L"\" " + MainWindow::kStartHiddenArg;
+}
+
+bool ReadAutoStartValue(std::wstring& outValue) {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKeyPath, 0, KEY_QUERY_VALUE, &hKey) != ERROR_SUCCESS) return false;
+
+    DWORD type = 0;
+    DWORD size = 0;
+    bool ok = false;
+    if (RegQueryValueExW(hKey, kRunValueName, nullptr, &type, nullptr, &size) == ERROR_SUCCESS &&
+        (type == REG_SZ || type == REG_EXPAND_SZ) && size > 0) {
+        std::wstring value(size / sizeof(wchar_t) + 1, L'\0');
+        if (RegQueryValueExW(hKey, kRunValueName, nullptr, nullptr,
+                             reinterpret_cast<LPBYTE>(value.data()), &size) == ERROR_SUCCESS) {
+            value.resize(wcsnlen(value.c_str(), value.size()));
+            outValue = value;
+            ok = true;
+        }
+    }
+    RegCloseKey(hKey);
+    return ok;
+}
+
+bool WriteAutoStartValue(const std::wstring& command) {
+    HKEY hKey = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kRunKeyPath, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &hKey, nullptr) != ERROR_SUCCESS) {
+        return false;
+    }
+    LSTATUS st = RegSetValueExW(hKey, kRunValueName, 0, REG_SZ, reinterpret_cast<const BYTE*>(command.c_str()),
+                                static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(hKey);
+    return st == ERROR_SUCCESS;
+}
+
+bool DeleteAutoStartValue() {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKeyPath, 0, KEY_SET_VALUE, &hKey) != ERROR_SUCCESS) return true;
+    LSTATUS st = RegDeleteValueW(hKey, kRunValueName);
+    RegCloseKey(hKey);
+    return st == ERROR_SUCCESS || st == ERROR_FILE_NOT_FOUND;
+}
+
+} // namespace
+
 MainWindow::MainWindow(HINSTANCE hInstance, const std::wstring& baseDir)
     : m_hInstance(hInstance),
       m_baseDir(baseDir),
@@ -33,7 +101,7 @@ MainWindow::~MainWindow() {
     m_iconCache.Shutdown();
 }
 
-bool MainWindow::Initialize() {
+bool MainWindow::Initialize(bool startHidden) {
     m_iconCache.Init();
 
     std::wstring fatalError;
@@ -126,9 +194,66 @@ bool MainWindow::Initialize() {
     // M-04: Icono en la bandeja del sistema
     AddTrayIcon();
 
-    ShowWindow(m_hwnd, SW_SHOW);
-    UpdateWindow(m_hwnd);
+    // M-07: sincronizar el registro con window.autoStart (corrige la ruta si el .exe se movió)
+    SyncAutoStart();
+
+    if (startHidden && m_trayAdded) {
+        // Arranque automático con Windows: quedarse en la bandeja
+        m_minimizedToTray = true;
+        Logger::Instance().Info("Iniciado oculto en la bandeja del sistema.");
+    } else {
+        ShowWindow(m_hwnd, SW_SHOW);
+        UpdateWindow(m_hwnd);
+    }
     return true;
+}
+
+// ==========================================
+// M-07: Auto-inicio con Windows
+// ==========================================
+bool MainWindow::IsAutoStartEnabled() const {
+    std::wstring value;
+    return ReadAutoStartValue(value) && !value.empty();
+}
+
+void MainWindow::SyncAutoStart() {
+    std::wstring current;
+    bool exists = ReadAutoStartValue(current);
+
+    if (m_config.window.autoStart) {
+        std::wstring expected = BuildAutoStartCommand();
+        if (!exists || _wcsicmp(current.c_str(), expected.c_str()) != 0) {
+            if (WriteAutoStartValue(expected)) {
+                Logger::Instance().LogW(LogLevel::Info, exists
+                    ? L"Ruta de auto-inicio actualizada: " + expected
+                    : L"Auto-inicio registrado: " + expected);
+            } else {
+                Logger::Instance().Error("No se pudo escribir la clave de auto-inicio en el registro.");
+            }
+        }
+    } else if (exists) {
+        if (DeleteAutoStartValue()) {
+            Logger::Instance().Info("Auto-inicio eliminado del registro (autoStart = false).");
+        }
+    }
+}
+
+void MainWindow::ToggleAutoStart() {
+    bool enable = !IsAutoStartEnabled();
+    bool ok = enable ? WriteAutoStartValue(BuildAutoStartCommand()) : DeleteAutoStartValue();
+    if (!ok) {
+        MessageBoxW(m_hwnd, L"No se pudo modificar el registro de inicio de Windows.", L"Iniciar con Windows",
+                    MB_ICONERROR | MB_OK);
+        return;
+    }
+
+    // Persistir la preferencia en config.json
+    m_config.window.autoStart = enable;
+    ConfigWriter::WriteToFile(m_configPath, m_config);
+
+    m_statusMessage = enable ? L"Se iniciará con Windows (oculto en la bandeja)" : L"Inicio automático desactivado";
+    Logger::Instance().Info(enable ? "Auto-inicio activado por el usuario." : "Auto-inicio desactivado por el usuario.");
+    InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
 // ==========================================
@@ -214,6 +339,8 @@ void MainWindow::ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING, CmdShowFromTray, L"Mostrar panel");
     SetMenuDefaultItem(menu, CmdShowFromTray, FALSE);
     AppendMenuW(menu, MF_STRING, CmdReloadConfig, L"Recargar config.json");
+    AppendMenuW(menu, MF_STRING | (IsAutoStartEnabled() ? MF_CHECKED : MF_UNCHECKED),
+                CmdToggleAutoStart, L"Iniciar con Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdExit, L"Salir");
 
@@ -867,6 +994,8 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     AppendMenuW(menu, MF_STRING, CmdReloadConfig, L"Recargar configuracion (config.json)");
     AppendMenuW(menu, MF_STRING | (m_settings.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED),
                 CmdToggleTopMost, L"Siempre visible (Always on Top)");
+    AppendMenuW(menu, MF_STRING | (IsAutoStartEnabled() ? MF_CHECKED : MF_UNCHECKED),
+                CmdToggleAutoStart, L"Iniciar con Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdExportProfile, L"Exportar perfil actual...");
     AppendMenuW(menu, MF_STRING, CmdImportProfile, L"Importar perfil...");
@@ -924,6 +1053,9 @@ void MainWindow::OnCommand(WORD cmdId) {
         case CmdHideToTray:
             HideToTray();
             break;
+        case CmdToggleAutoStart:
+            ToggleAutoStart();
+            break;
         case CmdExportProfile:
             ExportActiveProfile();
             break;
@@ -956,6 +1088,7 @@ void MainWindow::ReloadConfiguration() {
     m_statusMessage = L"Configuracion recargada con exito";
     RegisterHotkeys(); // M-03: re-registrar tras recargar
     UpdateTrayTooltip(); // M-04
+    SyncAutoStart();     // M-07: el Editor Visual o una edición manual pueden cambiar autoStart
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 

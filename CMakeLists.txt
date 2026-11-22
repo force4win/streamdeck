@@ -51,6 +51,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     comctl32
     comdlg32
     ole32
+    advapi32
 )
 
 if(MSVC)

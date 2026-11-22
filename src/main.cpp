@@ -3,7 +3,10 @@
 #include "utils/StringUtils.h"
 #include <windows.h>
 
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR pCmdLine, int) {
+    // M-07: "--tray" (usado por el auto-inicio) arranca oculto en la bandeja
+    bool startHidden = pCmdLine && wcsstr(pCmdLine, sd::MainWindow::kStartHiddenArg) != nullptr;
+
     // M-04: Instancia única. Si ya hay una en ejecución, pedirle que se muestre y salir.
     HANDLE instanceMutex = CreateMutexW(nullptr, TRUE, sd::MainWindow::kSingleInstanceMutexName);
     if (instanceMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -28,7 +31,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     int exitCode = 1;
     {
         sd::MainWindow mainWindow(hInstance, baseDir);
-        if (mainWindow.Initialize()) {
+        if (mainWindow.Initialize(startHidden)) {
             exitCode = mainWindow.RunMessageLoop();
         }
     }

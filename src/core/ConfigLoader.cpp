@@ -158,6 +158,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
         cfg.window.theme = w.value("theme", "obsidian");
         cfg.window.showSystemStats = w.value("showSystemStats", true);
         cfg.window.minimizeToTray = w.value("minimizeToTray", false);
+        cfg.window.autoStart = w.value("autoStart", false);
     }
 
     cfg.executingFeedbackMs = std::clamp(j.value("executingFeedbackMs", 800), 100, 5000);

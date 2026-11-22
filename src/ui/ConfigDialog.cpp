@@ -45,6 +45,7 @@ enum ControlIds : int {
     IDC_SLIDER_FEEDBACK,
     IDC_LABEL_FEEDBACK_VAL,
     IDC_CHECK_TRAY,
+    IDC_CHECK_AUTOSTART,
 
     // Tab 2: Perfiles
     IDC_LIST_PROFILES = 200,
@@ -128,6 +129,7 @@ struct DialogState {
     HWND hComboTheme = nullptr;
     HWND hCheckTopmost = nullptr, hCheckStats = nullptr;
     HWND hCheckTray = nullptr; // M-04
+    HWND hCheckAutoStart = nullptr; // M-07
     HWND hSliderFeedback = nullptr, hLabelFeedbackVal = nullptr;
 
     // Tab 1
@@ -590,6 +592,7 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.alwaysOnTop = (SendMessageW(state.hCheckTopmost, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.showSystemStats = (SendMessageW(state.hCheckStats, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.minimizeToTray = (SendMessageW(state.hCheckTray, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    state.editConfig.window.autoStart = (SendMessageW(state.hCheckAutoStart, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
 
     // 2. Tab Perfiles (guardar perfil seleccionado)
@@ -714,6 +717,11 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             yOff += 28;
             pState->hCheckTray = AddTab0(CreateWindowExW(0, L"BUTTON", L"Minimizar a la bandeja del sistema al cerrar (✕ / Alt+F4)", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 380, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_TRAY), cs->hInstance, nullptr));
             SendMessageW(pState->hCheckTray, BM_SETCHECK, pState->editConfig.window.minimizeToTray ? BST_CHECKED : BST_UNCHECKED, 0);
+
+            // M-07: Auto-inicio con Windows
+            yOff += 28;
+            pState->hCheckAutoStart = AddTab0(CreateWindowExW(0, L"BUTTON", L"Iniciar con Windows (arranca oculto en la bandeja)", WS_CHILD | BS_AUTOCHECKBOX, 160, yOff, 380, 22, hWnd, reinterpret_cast<HMENU>(IDC_CHECK_AUTOSTART), cs->hInstance, nullptr));
+            SendMessageW(pState->hCheckAutoStart, BM_SETCHECK, pState->editConfig.window.autoStart ? BST_CHECKED : BST_UNCHECKED, 0);
 
             UpdateSliderLabels(*pState);
 

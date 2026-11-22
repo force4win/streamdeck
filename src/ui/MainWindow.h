@@ -20,7 +20,9 @@ public:
     MainWindow(HINSTANCE hInstance, const std::wstring& baseDir);
     ~MainWindow();
 
-    bool Initialize();
+    static constexpr const wchar_t* kStartHiddenArg = L"--tray"; // M-07: usado en el arranque automático
+
+    bool Initialize(bool startHidden = false);
     int RunMessageLoop();
 
 private:
@@ -128,6 +130,11 @@ private:
     // M-06
     void ExportActiveProfile();
     void ImportProfile();
+
+    // M-07: Auto-inicio (HKCU\Software\Microsoft\Windows\CurrentVersion\Run)
+    void ToggleAutoStart();
+    bool IsAutoStartEnabled() const;
+    void SyncAutoStart(); // aplica window.autoStart al registro y corrige rutas obsoletas
 };
 
 } // namespace sd

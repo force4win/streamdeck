@@ -77,6 +77,7 @@ struct WindowConfig {
     std::string theme = "obsidian"; // "obsidian", "cyber", "titanium"
     bool showSystemStats = true;
     bool minimizeToTray = false; // M-04: ✕ / Alt+F4 ocultan en la bandeja en vez de cerrar
+    bool autoStart = false;      // M-07: registrar en HKCU\...\Run al iniciar Windows
 };
 
 struct AppConfig {

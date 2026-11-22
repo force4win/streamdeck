@@ -49,13 +49,17 @@ src/
 │   ├── Types.h                 → Structs: ButtonItem, Profile, AppConfig, WindowSettings, etc.
 │   ├── Logger.h / .cpp         → Singleton de logging a streamdeck.log (thread-safe con mutex)
 │   ├── ConfigLoader.h / .cpp   → Parser JSON con soporte para profiles[] y retrocompatibilidad buttons[]
-│   └── SettingsManager.h / .cpp→ Persistencia de posición de ventana y perfil activo en settings.json
+│   ├── ConfigWriter.h / .cpp   → Serialización AppConfig → config.json (M-01)
+│   ├── SettingsManager.h / .cpp→ Persistencia de posición, perfil activo y toggleStates en settings.json
+│   ├── HotkeyManager.h / .cpp  → Atajos globales RegisterHotKey (M-03)
+│   └── ProfileIO.h / .cpp      → Importar / exportar perfiles .sdprofile (M-06)
 ├── exec/
 │   └── ProcessLauncher.h / .cpp→ Ejecución asíncrona de procesos (CreateProcessW, ShellExecuteW)
 ├── ui/
 │   ├── IconCache.h / .cpp      → Caché de iconos con GDI+, extracción de .exe via SHGetFileInfoW
 │   ├── GridEngine.h / .cpp     → Motor de renderizado: header, pestañas, rejilla, badges, shimmer, footer
-│   └── MainWindow.h / .cpp     → Ventana Win32 sin bordes, gestión de eventos, timers, menú contextual
+│   ├── ConfigDialog.h / .cpp   → Editor visual de configuración (M-01)
+│   └── MainWindow.h / .cpp     → Ventana Win32 sin bordes, eventos, timers, menú contextual, bandeja, auto-inicio
 └── utils/
     ├── StringUtils.h           → UTF-8↔UTF-16, rutas, detección de URLs
     └── SystemStats.h           → Lectura de CPU (GetSystemTimes) y RAM (GlobalMemoryStatusEx)
@@ -84,6 +88,13 @@ src/
 | Protección anti-doble clic con feedback visual 800ms | `MainWindow.cpp` → `TriggerButton()` | Estado Executing bloquea clics adicionales |
 | Persistencia de posición y perfil activo | `SettingsManager.cpp` | Guarda en settings.json al mover ventana o cambiar perfil |
 | Scripts de compilación automática | `build.cmd`, `build.ps1` | Detectan MSYS2/MinGW, soportan clean/run/debug |
+| Editor visual de configuración (M-01) | `ConfigDialog.cpp`, `ConfigWriter.cpp` | Ventana Win32 con pestañas Apariencia / Perfiles / Botones |
+| Drag & Drop para reordenar botones (M-02) | `MainWindow.cpp`, `GridEngine.cpp` | Persiste el nuevo orden en config.json |
+| Hotkeys globales por botón (M-03) | `HotkeyManager.cpp` | Campo `hotkey`, solo perfil activo, badge `⚠ HK` si falla |
+| Icono en bandeja e instancia única (M-04) | `MainWindow.cpp`, `main.cpp`, `resources/app.ico` | `window.minimizeToTray`, mutex `StreamDeckVirtualMutex` |
+| Botones conmutadores On/Off (M-05) | `Types.h`, `GridEngine.cpp`, `SettingsManager.cpp` | Tipo `toggle`, estado en `settings.json` → `toggleStates` |
+| Importar / Exportar perfiles .sdprofile (M-06) | `ProfileIO.cpp` | ZIP vía PowerShell `System.IO.Compression` |
+| Auto-inicio con Windows (M-07) | `MainWindow.cpp` | `HKCU\...\Run`, arranca oculto con `--tray` |
 
 ### Dependencias Externas
 
@@ -105,7 +116,7 @@ src/
 | M-04 | Icono en System Tray con Minimización | 🟡 Media | ✅ COMPLETADA | — |
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | ✅ COMPLETADA | — |
 | M-06 | Importar / Exportar Perfiles | 🟢 Baja | ✅ COMPLETADA | M-01 |
-| M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | 🔲 PENDIENTE | M-04 |
+| M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | ✅ COMPLETADA | M-04 |
 
 ---
 
@@ -719,9 +730,23 @@ El valor registrado debe ser la **ruta absoluta completa** al ejecutable `Stream
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/core/Types.h` (`WindowConfig::autoStart = false`)  
+> - `src/core/ConfigLoader.cpp` / `src/core/ConfigWriter.cpp` (lectura/escritura de `window.autoStart`)  
+> - `src/ui/MainWindow.h` (`CmdToggleAutoStart = 2007`, métodos `ToggleAutoStart()`, `IsAutoStartEnabled()`, `SyncAutoStart()`, constante `kStartHiddenArg = L"--tray"`, `Initialize(bool startHidden)`)  
+> - `src/ui/MainWindow.cpp` (helpers de registro `ReadAutoStartValue` / `WriteAutoStartValue` / `DeleteAutoStartValue` sobre `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valor `StreamDeckVirtual`; opción con check "Iniciar con Windows" en el menú contextual y en el menú de la bandeja; arranque oculto en la bandeja con `--tray`)  
+> - `src/main.cpp` (detección del argumento `--tray`)  
+> - `src/ui/ConfigDialog.cpp` (checkbox "Iniciar con Windows" en la pestaña Apariencia)  
+> - `CMakeLists.txt` (enlazado explícito de `advapi32`)  
+> - `assets/config.json` (clave `"autoStart": false` de ejemplo)  
+> 
+> **Notas:**  
+> - El valor registrado es `"<ruta absoluta del .exe>" --tray` (ruta obtenida con `GetModuleFileNameW`), de modo que al arrancar con Windows la app queda oculta en la bandeja (M-04) en lugar de mostrar el panel.
+> - `window.autoStart` en `config.json` es la fuente de verdad: `SyncAutoStart()` se ejecuta en `Initialize()` y tras cada `ReloadConfiguration()` (incluido el guardado del Editor Visual). Si está activo y el valor del registro difiere (p. ej. el ejecutable se movió), se reescribe; si está desactivado y existe el valor, se elimina.
+> - "Iniciar con Windows" en los menús alterna el registro y guarda `autoStart` en `config.json`.
+> - Solo se usa `HKEY_CURRENT_USER`: no requiere permisos de administrador.
+> - Verificado el arranque oculto con `--tray` (sin ventana visible, icono en bandeja). La escritura real en el registro no se probó automáticamente para no modificar el inicio de Windows del equipo de desarrollo.
 

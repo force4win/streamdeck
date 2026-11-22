@@ -105,6 +105,7 @@ json BuildJsonConfig(const AppConfig& config) {
     jw["theme"] = config.window.theme;
     jw["showSystemStats"] = config.window.showSystemStats;
     jw["minimizeToTray"] = config.window.minimizeToTray;
+    jw["autoStart"] = config.window.autoStart;
     j["window"] = jw;
 
     j["executingFeedbackMs"] = config.executingFeedbackMs;
