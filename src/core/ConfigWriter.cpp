@@ -77,6 +77,20 @@ json SerializeButtonItem(const ButtonItem& item) {
     return jb;
 }
 
+json SerializeProfile(const Profile& prof) {
+    json jp = json::object();
+    jp["id"] = prof.id;
+    jp["name"] = utils::WideToUtf8(prof.name);
+    jp["icon"] = utils::WideToUtf8(prof.icon);
+
+    json jButtons = json::array();
+    for (const auto& btn : prof.buttons) {
+        jButtons.push_back(SerializeButtonItem(btn));
+    }
+    jp["buttons"] = jButtons;
+    return jp;
+}
+
 json BuildJsonConfig(const AppConfig& config) {
     json j = json::object();
 
@@ -109,17 +123,7 @@ json BuildJsonConfig(const AppConfig& config) {
     } else {
         json jProfiles = json::array();
         for (const auto& prof : config.profiles) {
-            json jp = json::object();
-            jp["id"] = prof.id;
-            jp["name"] = utils::WideToUtf8(prof.name);
-            jp["icon"] = utils::WideToUtf8(prof.icon);
-
-            json jButtons = json::array();
-            for (const auto& btn : prof.buttons) {
-                jButtons.push_back(SerializeButtonItem(btn));
-            }
-            jp["buttons"] = jButtons;
-            jProfiles.push_back(jp);
+            jProfiles.push_back(SerializeProfile(prof));
         }
         j["profiles"] = jProfiles;
     }
@@ -145,6 +149,14 @@ bool ConfigWriter::WriteToFile(const std::wstring& filePath, const AppConfig& co
         Logger::Instance().Error("Excepcion al escribir configuracion: " + std::string(e.what()));
         return false;
     }
+}
+
+std::string ConfigWriter::ProfileToJsonString(const Profile& profile) {
+    json j = json::object();
+    j["format"] = "sdprofile";
+    j["version"] = 1;
+    j["profile"] = SerializeProfile(profile);
+    return j.dump(4);
 }
 
 std::string ConfigWriter::ToJsonString(const AppConfig& config) {

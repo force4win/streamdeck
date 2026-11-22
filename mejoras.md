@@ -104,7 +104,7 @@ src/
 | M-03 | Hotkeys / Atajos de Teclado Globales | 🟡 Media | ✅ COMPLETADA | — |
 | M-04 | Icono en System Tray con Minimización | 🟡 Media | ✅ COMPLETADA | — |
 | M-05 | Botones Conmutadores (Toggle On/Off) | 🟢 Baja | ✅ COMPLETADA | — |
-| M-06 | Importar / Exportar Perfiles | 🟢 Baja | 🔲 PENDIENTE | M-01 |
+| M-06 | Importar / Exportar Perfiles | 🟢 Baja | ✅ COMPLETADA | M-01 |
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | 🔲 PENDIENTE | M-04 |
 
 ---
@@ -655,11 +655,25 @@ En el menú contextual del panel (y en el Editor Visual M-01):
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
-> **Fecha:** —
-> **Archivos creados:** —
-> **Archivos modificados:** —
-> **Notas:** —
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:**  
+> - `src/core/ProfileIO.h`  
+> - `src/core/ProfileIO.cpp`  
+> 
+> **Archivos modificados:**  
+> - `CMakeLists.txt` (agregado `src/core/ProfileIO.cpp` a SOURCES; sin dependencias nuevas)  
+> - `src/core/ConfigWriter.h/.cpp` (helper `SerializeProfile` y nuevo `ConfigWriter::ProfileToJsonString` con el envoltorio `{ "format": "sdprofile", "version": 1, "profile": {...} }`)  
+> - `src/core/ConfigLoader.h/.cpp` (helper `ParseProfile` y nuevo `ConfigLoader::ParseProfileJson`, que acepta el envoltorio o un objeto perfil directo)  
+> - `src/ui/MainWindow.h/.cpp` (comandos `CmdExportProfile = 2010` y `CmdImportProfile = 2011`, métodos `ExportActiveProfile()` e `ImportProfile()`, entradas "Exportar perfil actual..." / "Importar perfil..." en el menú contextual)  
+> - `src/ui/ConfigDialog.cpp` (botones `[Exportar...]` / `[Importar...]` en la pestaña Perfiles, operando sobre la copia de trabajo)  
+> 
+> **Notas:**  
+> - ZIP sin dependencias externas: se usa PowerShell (fallback permitido por la especificación) con `System.IO.Compression.ZipFile` (`CreateFromDirectory` / `ExtractToDirectory`), que, a diferencia de `Compress-Archive`, acepta la extensión `.sdprofile`. El script se pasa con `-EncodedCommand` (UTF-16LE en Base64) para soportar rutas Unicode y con espacios; proceso oculto con timeout de 120 s. .NET protege contra *zip-slip* al extraer.
+> - Exportación: se copian a `icons/` los iconos de imagen existentes (`.png/.jpg/.jpeg/.ico/.bmp/.gif`, rutas relativas o absolutas) y a `scripts/` los scripts `.bat/.cmd/.ps1` referenciados con ruta **relativa** (también en sub-acciones de toggles). Las referencias del perfil exportado se reescriben a `icons/<archivo>` / `scripts/<archivo>`. Emojis, ejecutables del sistema y rutas absolutas de programas se dejan tal cual. Nombres repetidos en el paquete se desambiguan con `" (n)"`.
+> - Importación: si un archivo ya existe con el mismo contenido se omite; si es diferente se pregunta **Sí** (sobrescribir) / **No** (conservar ambos: el importado se renombra a `nombre (n).ext` y se reescriben sus referencias) / **Cancelar** (aborta la importación). El `id` del perfil se hace único (`id_2`, ...) y el nombre de la pestaña también (`Nombre (2)`).
+> - Desde el menú contextual, el perfil importado se escribe en `config.json`, se recarga la configuración y se activa. Desde el Editor Visual se añade a la copia de trabajo y se guarda al pulsar "Guardar Cambios" (los iconos/scripts ya se habrán copiado a la carpeta de la app).
+> - Verificado con un test real: exportación del perfil "Dev & Code" (4 iconos + `clean_temp.bat`) e importación en una carpeta limpia y luego repetida sobre la misma carpeta (archivos idénticos omitidos sin preguntar).
 
 ---
 

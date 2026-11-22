@@ -27,6 +27,7 @@ set(SOURCES
     src/core/ConfigWriter.cpp
     src/core/SettingsManager.cpp
     src/core/HotkeyManager.cpp
+    src/core/ProfileIO.cpp
     src/exec/ProcessLauncher.cpp
     src/ui/IconCache.cpp
     src/ui/GridEngine.cpp

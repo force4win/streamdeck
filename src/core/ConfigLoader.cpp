@@ -92,7 +92,41 @@ ButtonItem ParseButtonItem(const json& jb) {
     return item;
 }
 
+Profile ParseProfile(const json& jp) {
+    Profile profile;
+    profile.id = jp.value("id", "profile");
+    profile.name = utils::Utf8ToWide(jp.value("name", "Perfil"));
+    profile.icon = utils::Utf8ToWide(jp.value("icon", "⚡"));
+
+    if (jp.contains("buttons") && jp["buttons"].is_array()) {
+        for (const auto& jb : jp["buttons"]) {
+            profile.buttons.push_back(ParseButtonItem(jb));
+        }
+    }
+    return profile;
+}
+
 } // namespace
+
+bool ConfigLoader::ParseProfileJson(const std::string& utf8Json, Profile& outProfile, std::wstring& outError) {
+    try {
+        json j = json::parse(utf8Json);
+        // Formato .sdprofile: { "format": "sdprofile", "version": 1, "profile": { ... } }
+        const json* jp = &j;
+        if (j.is_object() && j.contains("profile") && j["profile"].is_object()) {
+            jp = &j["profile"];
+        }
+        if (!jp->is_object()) {
+            outError = L"El JSON del perfil no es un objeto valido.";
+            return false;
+        }
+        outProfile = ParseProfile(*jp);
+        return true;
+    } catch (const std::exception& e) {
+        outError = L"Error de sintaxis JSON en el perfil:\n" + utils::Utf8ToWide(e.what());
+        return false;
+    }
+}
 
 bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring& baseDir, AppConfig& outConfig, std::wstring& outFatalError) {
     std::ifstream file(filePath.c_str());
@@ -132,18 +166,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
     if (j.contains("profiles") && j["profiles"].is_array()) {
         for (const auto& jp : j["profiles"]) {
             if (!jp.is_object()) continue;
-
-            Profile profile;
-            profile.id = jp.value("id", "profile");
-            profile.name = utils::Utf8ToWide(jp.value("name", "Perfil"));
-            profile.icon = utils::Utf8ToWide(jp.value("icon", "⚡"));
-
-            if (jp.contains("buttons") && jp["buttons"].is_array()) {
-                for (const auto& jb : jp["buttons"]) {
-                    profile.buttons.push_back(ParseButtonItem(jb));
-                }
-            }
-            cfg.profiles.push_back(std::move(profile));
+            cfg.profiles.push_back(ParseProfile(jp));
         }
     }
 

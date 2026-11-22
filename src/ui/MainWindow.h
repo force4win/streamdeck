@@ -120,8 +120,14 @@ private:
         CmdOpenConfigEditor = 2006,
         CmdToggleAutoStart = 2007, // reservado para M-07
         CmdShowFromTray = 2008,
-        CmdHideToTray = 2009
+        CmdHideToTray = 2009,
+        CmdExportProfile = 2010, // M-06
+        CmdImportProfile = 2011  // M-06
     };
+
+    // M-06
+    void ExportActiveProfile();
+    void ImportProfile();
 };
 
 } // namespace sd

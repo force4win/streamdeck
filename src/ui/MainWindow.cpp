@@ -5,6 +5,7 @@
 #include "core/ConfigWriter.h"
 #include "core/SettingsManager.h"
 #include "core/Logger.h"
+#include "core/ProfileIO.h"
 #include "exec/ProcessLauncher.h"
 #include "utils/StringUtils.h"
 #include "utils/SystemStats.h"
@@ -867,6 +868,9 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
     AppendMenuW(menu, MF_STRING | (m_settings.alwaysOnTop ? MF_CHECKED : MF_UNCHECKED),
                 CmdToggleTopMost, L"Siempre visible (Always on Top)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, CmdExportProfile, L"Exportar perfil actual...");
+    AppendMenuW(menu, MF_STRING, CmdImportProfile, L"Importar perfil...");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdOpenConfigFile, L"Editar config.json (Manual)");
     AppendMenuW(menu, MF_STRING, CmdOpenLogFile, L"Abrir streamdeck.log");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -920,6 +924,12 @@ void MainWindow::OnCommand(WORD cmdId) {
         case CmdHideToTray:
             HideToTray();
             break;
+        case CmdExportProfile:
+            ExportActiveProfile();
+            break;
+        case CmdImportProfile:
+            ImportProfile();
+            break;
     }
 }
 
@@ -946,6 +956,65 @@ void MainWindow::ReloadConfiguration() {
     m_statusMessage = L"Configuracion recargada con exito";
     RegisterHotkeys(); // M-03: re-registrar tras recargar
     UpdateTrayTooltip(); // M-04
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+// ==========================================
+// M-06: Importar / Exportar perfiles
+// ==========================================
+void MainWindow::ExportActiveProfile() {
+    if (m_config.activeProfileIndex < 0 || m_config.activeProfileIndex >= static_cast<int>(m_config.profiles.size())) return;
+    const Profile& profile = m_config.profiles[m_config.activeProfileIndex];
+
+    std::wstring dest = ProfileIO::PromptExportPath(m_hwnd, profile.name);
+    if (dest.empty()) return;
+
+    HCURSOR oldCursor = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+    std::wstring error;
+    bool ok = ProfileIO::ExportProfile(profile, m_baseDir, dest, error);
+    SetCursor(oldCursor);
+
+    if (ok) {
+        m_statusMessage = L"Perfil exportado: " + profile.name;
+    } else {
+        m_statusMessage = L"Error al exportar el perfil";
+        MessageBoxW(m_hwnd, error.c_str(), L"Exportar perfil", MB_ICONERROR | MB_OK);
+    }
+    InvalidateRect(m_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::ImportProfile() {
+    std::wstring src = ProfileIO::PromptImportPath(m_hwnd);
+    if (src.empty()) return;
+
+    HCURSOR oldCursor = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+    Profile imported;
+    std::wstring error;
+    bool ok = ProfileIO::ImportProfile(m_hwnd, src, m_baseDir, m_config.profiles, imported, error);
+    SetCursor(oldCursor);
+
+    if (!ok) {
+        if (!error.empty()) {
+            MessageBoxW(m_hwnd, error.c_str(), L"Importar perfil", MB_ICONERROR | MB_OK);
+            m_statusMessage = L"Error al importar el perfil";
+        } else {
+            m_statusMessage = L"Importación cancelada";
+        }
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
+
+    std::wstring importedName = imported.name;
+    m_config.profiles.push_back(std::move(imported));
+    if (!ConfigWriter::WriteToFile(m_configPath, m_config)) {
+        m_config.profiles.pop_back();
+        MessageBoxW(m_hwnd, L"No se pudo escribir config.json con el perfil importado.", L"Importar perfil", MB_ICONERROR | MB_OK);
+        return;
+    }
+
+    ReloadConfiguration();
+    SelectProfile(static_cast<int>(m_config.profiles.size()) - 1);
+    m_statusMessage = L"Perfil importado: " + importedName;
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 

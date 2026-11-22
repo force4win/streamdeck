@@ -3,6 +3,7 @@
 #include "core/ConfigLoader.h"
 #include "core/Logger.h"
 #include "core/HotkeyManager.h"
+#include "core/ProfileIO.h"
 #include "utils/StringUtils.h"
 
 #include <windows.h>
@@ -55,6 +56,8 @@ enum ControlIds : int {
     IDC_EDIT_PROF_NAME,
     IDC_EDIT_PROF_ICON,
     IDC_EDIT_PROF_ID,
+    IDC_BTN_PROF_EXPORT,
+    IDC_BTN_PROF_IMPORT,
 
     // Tab 3: Botones
     IDC_LIST_BUTTONS = 300,
@@ -728,6 +731,9 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             AddTab1(CreateWindowExW(0, L"BUTTON", L"Eliminar", WS_CHILD, 240, 139, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_DEL), cs->hInstance, nullptr));
             AddTab1(CreateWindowExW(0, L"BUTTON", L"▲ Subir", WS_CHILD, 240, 180, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_UP), cs->hInstance, nullptr));
             AddTab1(CreateWindowExW(0, L"BUTTON", L"▼ Bajar", WS_CHILD, 240, 212, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_DOWN), cs->hInstance, nullptr));
+            // M-06: Importar / Exportar .sdprofile
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"Exportar...", WS_CHILD, 240, 253, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_EXPORT), cs->hInstance, nullptr));
+            AddTab1(CreateWindowExW(0, L"BUTTON", L"Importar...", WS_CHILD, 240, 285, 80, 26, hWnd, reinterpret_cast<HMENU>(IDC_BTN_PROF_IMPORT), cs->hInstance, nullptr));
 
             // Panel Detalle Perfil
             AddTab1(CreateWindowExW(0, L"BUTTON", L"Detalle del Perfil Seleccionado", WS_CHILD | BS_GROUPBOX, 340, 65, 350, 340, hWnd, nullptr, cs->hInstance, nullptr));
@@ -937,6 +943,42 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
                     RefreshProfilesList(*pState);
                 } else {
                     MessageBoxW(hWnd, L"Debe existir al menos un perfil en la aplicación.", L"Aviso", MB_ICONWARNING | MB_OK);
+                }
+            } else if (cId == IDC_BTN_PROF_EXPORT) {
+                // M-06: exportar el perfil seleccionado (con los cambios aún no guardados)
+                if (pState->selectedProfile >= 0 && pState->selectedProfile < static_cast<int>(pState->editConfig.profiles.size())) {
+                    auto& p = pState->editConfig.profiles[pState->selectedProfile];
+                    p.name = GetWindowTextString(pState->hEditProfName);
+                    p.icon = GetWindowTextString(pState->hEditProfIcon);
+                    std::wstring idW = GetWindowTextString(pState->hEditProfId);
+                    if (!idW.empty()) p.id = utils::WideToUtf8(idW);
+
+                    std::wstring dest = ProfileIO::PromptExportPath(hWnd, p.name);
+                    if (!dest.empty()) {
+                        std::wstring err;
+                        if (ProfileIO::ExportProfile(p, pState->baseDir, dest, err)) {
+                            SetWindowTextW(pState->hLabelStatus, (L"✓ Perfil exportado: " + p.name).c_str());
+                        } else {
+                            MessageBoxW(hWnd, err.c_str(), L"Exportar perfil", MB_ICONERROR | MB_OK);
+                        }
+                    }
+                }
+            } else if (cId == IDC_BTN_PROF_IMPORT) {
+                // M-06: importar un .sdprofile como nuevo perfil de la copia de trabajo
+                std::wstring src = ProfileIO::PromptImportPath(hWnd);
+                if (!src.empty()) {
+                    Profile imported;
+                    std::wstring err;
+                    if (ProfileIO::ImportProfile(hWnd, src, pState->baseDir, pState->editConfig.profiles, imported, err)) {
+                        std::wstring name = imported.name;
+                        pState->editConfig.profiles.push_back(std::move(imported));
+                        pState->selectedProfile = static_cast<int>(pState->editConfig.profiles.size()) - 1;
+                        pState->selectedButton = -1;
+                        RefreshProfilesList(*pState);
+                        SetWindowTextW(pState->hLabelStatus, (L"✓ Perfil importado: " + name + L" (pulsa Guardar para conservarlo)").c_str());
+                    } else if (!err.empty()) {
+                        MessageBoxW(hWnd, err.c_str(), L"Importar perfil", MB_ICONERROR | MB_OK);
+                    }
                 }
             } else if (cId == IDC_BTN_PROF_UP) {
                 if (pState->selectedProfile > 0) {
