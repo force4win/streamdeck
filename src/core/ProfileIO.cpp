@@ -40,6 +40,7 @@ std::wstring NormalizeRel(const std::wstring& p) {
 bool IsRelativePath(const std::wstring& p) {
     if (p.empty()) return false;
     if (utils::IsUrlOrUri(p)) return false;
+    if (p.find(L'%') != std::wstring::npos) return false; // M-10: rutas con variables ya son portables
     if (p.size() >= 2 && p[1] == L':') return false;
     if (p[0] == L'\\' || p[0] == L'/') return false;
     return true;

@@ -119,7 +119,7 @@ src/
 | M-07 | Auto-Inicio con Windows (Registro del Sistema) | 🟢 Baja | ✅ COMPLETADA | M-04 |
 | M-08 | Temas Visuales Completos (paleta por tema) | 🔴 Alta | ✅ COMPLETADA | — |
 | M-09 | Pestañas de Perfil: Emojis y Ancho Adaptativo | 🔴 Alta | ✅ COMPLETADA | — |
-| M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | 🔲 PENDIENTE | — |
+| M-10 | Variables de Entorno en Rutas y Argumentos | 🔴 Alta | ✅ COMPLETADA | — |
 | M-11 | `hidden` por Defecto Según el Tipo de Acción | 🟡 Media | 🔲 PENDIENTE | — |
 | M-12 | Rotación de streamdeck.log | 🟡 Media | 🔲 PENDIENTE | — |
 | M-13 | Posición de Ventana Válida en Multi-Monitor | 🟡 Media | 🔲 PENDIENTE | — |
@@ -897,7 +897,19 @@ Permitir `%USERPROFILE%`, `%APPDATA%`, `%LOCALAPPDATA%`, `%TEMP%`, etc. en `path
 
 ### Registro de Implementación
 
-> **Estado:** 🔲 PENDIENTE
+> **Estado:** ✅ COMPLETADA  
+> **Fecha:** 2026-11-22  
+> **Archivos creados:** —  
+> **Archivos modificados:**  
+> - `src/utils/StringUtils.h` (`ExpandEnvVars()` con `ExpandEnvironmentStringsW`; `ResolvePath()` expande antes de resolver)  
+> - `src/exec/ProcessLauncher.cpp` (expansión de `args` en exec / batch / open)  
+> - `src/core/ProfileIO.cpp` (`IsRelativePath()`: las rutas con `%VAR%` no se empaquetan, ya son portables)  
+>
+> **Notas:**  
+> - Como `ResolvePath()` es el punto común, la expansión aplica a `path`, `workDir`, `icon`, `target` (no URL) y a la validación al cargar.
+> - Las URLs (`https://…`, `ms-settings:`…) no se expanden, para no alterar secuencias `%20`.
+> - `config.json` conserva el texto original con las variables.
+> - Verificado con un programa de prueba: `%USERPROFILE%\x.exe`, `%APPDATA%`, `%TEMP%` en argumentos, variable inexistente (se mantiene) y URL con `%20` (sin cambios).
 
 ---
 

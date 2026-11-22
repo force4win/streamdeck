@@ -27,20 +27,23 @@ std::wstring ProcessLauncher::FormatWin32Error(unsigned long errorCode) {
 bool ProcessLauncher::Execute(const ButtonAction& action, const std::wstring& baseDir, std::wstring& outError) {
     std::wstring resolvedWorkDir = action.workDir.empty() ? L"" : utils::ResolvePath(baseDir, action.workDir);
 
+    // M-10: variables de entorno también en los argumentos (CreateProcess no las expande)
+    const std::wstring args = utils::ExpandEnvVars(action.args);
+
     switch (action.type) {
         case ActionType::Exec: {
             std::wstring resolvedExe = utils::ResolvePath(baseDir, action.path);
-            return LaunchExecutable(resolvedExe, action.args, resolvedWorkDir, action.hidden, outError);
+            return LaunchExecutable(resolvedExe, args, resolvedWorkDir, action.hidden, outError);
         }
         case ActionType::Batch: {
             std::wstring resolvedBat = utils::ResolvePath(baseDir, action.path);
-            return LaunchBatch(resolvedBat, action.args, resolvedWorkDir, action.hidden, outError);
+            return LaunchBatch(resolvedBat, args, resolvedWorkDir, action.hidden, outError);
         }
         case ActionType::Open: {
             std::wstring resolvedTarget = utils::IsUrlOrUri(action.target)
                 ? action.target
                 : utils::ResolvePath(baseDir, action.target);
-            return LaunchOpen(resolvedTarget, action.args, resolvedWorkDir, outError);
+            return LaunchOpen(resolvedTarget, args, resolvedWorkDir, outError);
         }
         default:
             outError = L"Tipo de accion invalido.";

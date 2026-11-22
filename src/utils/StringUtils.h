@@ -34,8 +34,21 @@ inline std::wstring GetExecutableDir() {
     return L".";
 }
 
-inline std::wstring ResolvePath(const std::wstring& baseDir, const std::wstring& relativeOrAbsolute) {
-    if (relativeOrAbsolute.empty()) return L"";
+// M-10: expande variables de entorno (%USERPROFILE%, %APPDATA%...). Las inexistentes se dejan tal cual.
+inline std::wstring ExpandEnvVars(const std::wstring& str) {
+    if (str.find(L'%') == std::wstring::npos) return str;
+    DWORD needed = ExpandEnvironmentStringsW(str.c_str(), nullptr, 0);
+    if (needed == 0) return str;
+    std::wstring result(needed, L'\0');
+    DWORD written = ExpandEnvironmentStringsW(str.c_str(), result.data(), needed);
+    if (written == 0 || written > needed) return str;
+    result.resize(written - 1); // quitar el terminador nulo
+    return result;
+}
+
+inline std::wstring ResolvePath(const std::wstring& baseDir, const std::wstring& input) {
+    if (input.empty()) return L"";
+    const std::wstring relativeOrAbsolute = ExpandEnvVars(input); // M-10
     // Check if URL or protocol (e.g., https://, ms-settings:)
     if (relativeOrAbsolute.find(L"://") != std::wstring::npos ||
         (relativeOrAbsolute.size() > 3 && relativeOrAbsolute.find(L':') != std::wstring::npos && relativeOrAbsolute[1] != L':')) {
