@@ -11,6 +11,7 @@ struct RenderContext {
     int hoveredButtonIndex = -1;
     int pressedButtonIndex = -1;
     int hoveredProfileIndex = -1;
+    int hoveredProfileSwitch = 0; // M-28: 1 = anterior, 2 = selector, 3 = siguiente
     bool hoveredPin = false;
     bool hoveredClose = false;
     bool isPinned = false;
@@ -37,6 +38,18 @@ public:
     static constexpr int kHeaderHeight = 36;
     static constexpr int kFooterHeight = 24;
     static constexpr int kPadding = 12;
+    // M-28: modo compacto (paneles estrechos, p. ej. una sola columna)
+    static constexpr int kFullMinWidth = 460;     // ancho mínimo del diseño normal
+    static constexpr int kCompactThreshold = 300; // rejillas más estrechas usan el diseño compacto
+    static constexpr int kCompactMinWidth = 108;  // ancho mínimo del diseño compacto
+    static constexpr int kSwitcherHeight = 28;    // fila extra del selector de perfil
+
+    enum ProfileSwitchPart { SwitchNone = 0, SwitchPrev = 1, SwitchLabel = 2, SwitchNext = 3 };
+
+    static bool IsCompact(const WindowConfig& cfg);
+    static int HeaderHeight(const WindowConfig& cfg);
+    static RECT GetProfileSwitchRect(const WindowConfig& cfg, int part);
+    static int HitTestProfileSwitch(const AppConfig& config, POINT pt);
 
     static SIZE CalculateWindowSize(const WindowConfig& cfg);
     static RECT GetButtonRect(const WindowConfig& cfg, int index);

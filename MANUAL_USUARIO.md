@@ -239,6 +239,36 @@ El botón seleccionado por defecto es **No**. Funciona igual con el clic y con l
 
 > El tamaño de la ventana no se cambia arrastrando bordes: se calcula a partir de las filas, columnas, tamaño de botón, espaciado y escala configurados.
 
+### Modo vertical (compacto)
+
+Si configuras una rejilla estrecha, por ejemplo **1 columna** y varias filas, el panel se convierte en una **tira vertical** del ancho justo de los botones:
+
+```text
+┌──────────┐
+│ ●   📌 ✕ │  ← LED, pin y cerrar
+│‹💻 Dev… ›│  ← selector de perfil
+│   • •    │
+├──────────┤
+│ ┌──────┐ │
+│ │  >_  │ │
+│ │Termin│ │
+│ └──────┘ │
+│ ┌──────┐ │
+│ │  🌐  │ │
+│ │GitHub│ │
+│ └──────┘ │
+│    …     │
+├──────────┤
+│ ● ◀1/2▶  │  ← estado o página
+└──────────┘
+```
+
+- Se activa **solo** cuando la rejilla mide menos de unos 300 px de ancho (1 columna, o 2 columnas de botones medianos). No hay que tocar nada más.
+- Las pestañas se sustituyen por un **selector de perfil**: **‹** y **›** pasan al perfil anterior / siguiente, y un clic en el nombre abre la lista de perfiles. Los puntos indican en qué perfil estás.
+- La **rueda del ratón sobre la cabecera** también cambia de perfil (en cualquier modo).
+- El pie muestra el estado recortado o, si hay varias páginas, `◀ 1/2 ▶` centrado. La CPU y la RAM no se muestran en este modo.
+- Para pasar de horizontal a vertical rápidamente: clic derecho → **Girar panel** (intercambia filas y columnas, p. ej. 4×2 → 2×4). Para una sola columna, pon *Columnas = 1* en el Editor Visual.
+
 ---
 
 ## 8. Perfiles (pestañas)
@@ -247,7 +277,8 @@ Un **perfil** es una rejilla completa de botones. Sirven para separar contextos:
 
 ### Cambiar de perfil
 
-- Clic en su **pestaña** de la cabecera, o
+- Clic en su **pestaña** de la cabecera (en el [modo vertical](#modo-vertical-compacto), con **‹ ›** o clic en el nombre del selector), o
+- **Rueda del ratón** sobre la cabecera, o
 - Clic derecho → **Cambiar Perfil** → elige uno (el activo aparece marcado), o
 - **Automáticamente**, al pasar a una aplicación asociada (ver abajo).
 
@@ -303,6 +334,7 @@ Haz **clic derecho** en cualquier parte del panel. Si lo haces **sobre un botón
 | **✎ Editar «Etiqueta»...** | Sobre un botón | Abre el Editor Visual directamente en ese botón. |
 | **+ Añadir botón aquí...** | Sobre un hueco vacío | Abre el Editor Visual con un botón nuevo ya creado y seleccionado. |
 | **Cambiar Perfil ▸** | Siempre | Submenú con todos los perfiles; el activo aparece marcado. |
+| **Girar panel (4×2 → 2×4)** | Siempre | Intercambia filas y columnas y lo guarda; con rejillas estrechas el panel pasa al [modo vertical](#modo-vertical-compacto). |
 | **Configuración visual (Editor GUI)...** | Siempre | Abre el Editor Visual ([sección 21](#21-el-editor-visual-de-configuración)). |
 | **Recargar configuracion (config.json)** | Siempre | Vuelve a leer `config.json` (normalmente no hace falta: se recarga solo). |
 | **Siempre visible (Always on Top)** ✓ | Siempre | Activa/desactiva que el panel flote sobre las demás ventanas. |

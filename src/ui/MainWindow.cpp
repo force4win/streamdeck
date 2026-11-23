@@ -565,9 +565,18 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
             return 0;
 
         case WM_MOUSEWHEEL: {
+            if (m_dragging) return 0;
+            int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+            // M-28: sobre la cabecera (pestañas o selector) la rueda cambia de perfil
+            POINT wheelPt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            ScreenToClient(m_hwnd, &wheelPt);
+            wheelPt = ToLogical(wheelPt);
+            if (wheelPt.y >= 0 && wheelPt.y < GridEngine::HeaderHeight(m_config.window) && m_config.profiles.size() > 1) {
+                CycleProfile(delta > 0 ? -1 : 1);
+                return 0;
+            }
             // M-24: la rueda cambia de página
-            if (!m_dragging && m_config.PageCount() > 1) {
-                int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+            if (m_config.PageCount() > 1) {
                 SetPage(m_config.activePage + (delta > 0 ? -1 : 1));
             }
             return 0;
@@ -586,6 +595,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
                 m_hoveredIndex = -1;
                 m_pressedIndex = -1;
                 m_hoveredProfileIndex = -1;
+                m_hoveredProfileSwitch = 0; // M-28
                 m_hoveredPin = false;
                 m_hoveredClose = false;
                 InvalidateRect(m_hwnd, nullptr, FALSE);
@@ -713,6 +723,7 @@ void MainWindow::OnPaint() {
     ctx.hoveredButtonIndex = m_hoveredIndex;
     ctx.pressedButtonIndex = m_pressedIndex;
     ctx.hoveredProfileIndex = m_hoveredProfileIndex;
+    ctx.hoveredProfileSwitch = m_hoveredProfileSwitch; // M-28
     ctx.hoveredPin = m_hoveredPin;
     ctx.hoveredClose = m_hoveredClose;
     ctx.isPinned = m_settings.alwaysOnTop;
@@ -789,6 +800,13 @@ void MainWindow::OnMouseMove(POINT pt) {
         needsRepaint = true;
     }
 
+    // 1b. M-28: hover en el selector de perfil del modo compacto
+    int hitSwitch = GridEngine::HitTestProfileSwitch(m_config, pt);
+    if (hitSwitch != m_hoveredProfileSwitch) {
+        m_hoveredProfileSwitch = hitSwitch;
+        needsRepaint = true;
+    }
+
     // 2. Hover en Pin
     RECT rPin = GridEngine::GetPinButtonRect(winWidth);
     bool pinHover = PtInRect(&rPin, pt) != FALSE;
@@ -854,6 +872,14 @@ void MainWindow::OnLButtonDown(POINT pt) {
     if (hitTab >= 0 && hitTab != m_config.activeProfileIndex) {
         SelectProfile(hitTab);
         return;
+    }
+
+    // M-28: selector de perfil del modo compacto
+    switch (GridEngine::HitTestProfileSwitch(m_config, pt)) {
+        case GridEngine::SwitchPrev:  CycleProfile(-1); return;
+        case GridEngine::SwitchNext:  CycleProfile(1); return;
+        case GridEngine::SwitchLabel: ShowProfileMenu(); return;
+        default: break;
     }
 
     // M-24: flechas de página en el pie
@@ -1399,9 +1425,20 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
         const auto& prof = m_config.profiles[i];
         UINT flags = MF_STRING | (static_cast<int>(i) == m_config.activeProfileIndex ? MF_CHECKED : MF_UNCHECKED);
         std::wstring itemText = prof.icon.empty() ? prof.name : (prof.icon + L" " + prof.name);
+        for (size_t pos = 0; (pos = itemText.find(L'&', pos)) != std::wstring::npos; pos += 2) itemText.insert(pos, 1, L'&'); // "&" literal en menús
         AppendMenuW(profileSubMenu, flags, 3000 + static_cast<WORD>(i), itemText.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(profileSubMenu), L"Cambiar Perfil");
+    // M-28: intercambiar filas y columnas (p. ej. 4×2 → 2×4); 1 columna = modo vertical compacto
+    {
+        const bool canRotate = m_config.window.columns <= 12 && m_config.window.rows <= 16 &&
+                               m_config.window.columns != m_config.window.rows;
+        std::wstring rotateText = L"Girar panel (" + std::to_wstring(m_config.window.columns) + L"\u00D7" +
+                                  std::to_wstring(m_config.window.rows) + L" \u2192 " +
+                                  std::to_wstring(m_config.window.rows) + L"\u00D7" +
+                                  std::to_wstring(m_config.window.columns) + L")";
+        AppendMenuW(menu, MF_STRING | (canRotate ? 0 : MF_GRAYED), CmdRotatePanel, rotateText.c_str());
+    }
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, CmdOpenConfigEditor, L"Configuración visual (Editor GUI)...");
@@ -1474,7 +1511,67 @@ void MainWindow::OnCommand(WORD cmdId) {
         case CmdImportProfile:
             ImportProfile();
             break;
+        case CmdRotatePanel: // M-28
+            RotatePanel();
+            break;
     }
+}
+
+// ==========================================
+// M-28: Modo compacto / vertical
+// ==========================================
+void MainWindow::CycleProfile(int delta) {
+    const int n = static_cast<int>(m_config.profiles.size());
+    if (n < 2) return;
+    SelectProfile(((m_config.activeProfileIndex + delta) % n + n) % n);
+}
+
+void MainWindow::ShowProfileMenu() {
+    if (m_config.profiles.empty()) return;
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    for (size_t i = 0; i < m_config.profiles.size(); ++i) {
+        const auto& prof = m_config.profiles[i];
+        UINT flags = MF_STRING | (static_cast<int>(i) == m_config.activeProfileIndex ? MF_CHECKED : MF_UNCHECKED);
+        std::wstring itemText = prof.icon.empty() ? prof.name : (prof.icon + L" " + prof.name);
+        for (size_t pos = 0; (pos = itemText.find(L'&', pos)) != std::wstring::npos; pos += 2) itemText.insert(pos, 1, L'&'); // "&" literal en menús
+        AppendMenuW(menu, flags, 3000 + static_cast<WORD>(i), itemText.c_str());
+    }
+
+    // Debajo del selector, centrado (coordenadas lógicas → píxeles físicos de pantalla)
+    RECT sw = GridEngine::GetProfileSwitchRect(m_config.window, GridEngine::SwitchNone);
+    RECT rc{};
+    GetClientRect(m_hwnd, &rc);
+    SIZE logical = GridEngine::CalculateWindowSize(m_config.window);
+    POINT pt{ MulDiv((sw.left + sw.right) / 2, rc.right, logical.cx), MulDiv(sw.bottom + 2, rc.bottom, logical.cy) };
+    ClientToScreen(m_hwnd, &pt);
+
+    SetForegroundWindow(m_hwnd);
+    TrackPopupMenu(menu, TPM_CENTERALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x, pt.y, 0, m_hwnd, nullptr);
+    DestroyMenu(menu);
+}
+
+void MainWindow::RotatePanel() {
+    auto& win = m_config.window;
+    if (win.columns > 12 || win.rows > 16 || win.columns == win.rows) return;
+    std::swap(win.columns, win.rows);
+    if (!ConfigWriter::WriteToFile(m_configPath, m_config)) {
+        std::swap(win.columns, win.rows);
+        m_statusMessage = L"Error al guardar config.json (ver log)";
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
+    MarkConfigWritten(); // M-18
+
+    m_hoveredIndex = -1;
+    m_pressedIndex = -1;
+    m_hoveredProfileIndex = -1;
+    m_hoveredProfileSwitch = 0;
+    ApplyWindowLayout();
+    m_statusMessage = L"Panel " + std::to_wstring(win.columns) + L"\u00D7" + std::to_wstring(win.rows) +
+                      (GridEngine::IsCompact(win) ? L" (compacto)" : L"");
+    Logger::Instance().Info("Panel girado a " + std::to_string(win.columns) + "x" + std::to_string(win.rows));
+    InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
 unsigned long long MainWindow::ReadConfigStamp() const {

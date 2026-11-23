@@ -324,13 +324,54 @@ const TabLayoutCache& ComputeTabLayout(const AppConfig& config, int windowWidth,
     return cache;
 }
 
+int GridWidth(const WindowConfig& cfg) {
+    return (GridEngine::kPadding * 2) + (cfg.columns * cfg.buttonSize) + ((cfg.columns - 1) * cfg.spacing);
+}
+
 } // namespace
 
+// ==========================================
+// M-28: Modo compacto
+// ==========================================
+bool GridEngine::IsCompact(const WindowConfig& cfg) {
+    return GridWidth(cfg) < kCompactThreshold;
+}
+
+int GridEngine::HeaderHeight(const WindowConfig& cfg) {
+    return kHeaderHeight + (IsCompact(cfg) ? kSwitcherHeight : 0);
+}
+
+RECT GridEngine::GetProfileSwitchRect(const WindowConfig& cfg, int part) {
+    if (!IsCompact(cfg)) return RECT{ 0, 0, 0, 0 };
+    const int w = CalculateWindowSize(cfg).cx;
+    const int top = kHeaderHeight - 2;
+    const int bottom = top + 24;
+    const int left = 8;
+    const int right = w - 8;
+    constexpr int kArrowW = 17;
+    switch (part) {
+        case SwitchPrev:  return RECT{ left, top, left + kArrowW, bottom };
+        case SwitchNext:  return RECT{ right - kArrowW, top, right, bottom };
+        case SwitchLabel: return RECT{ left + kArrowW, top, right - kArrowW, bottom };
+        default:          return RECT{ left, top, right, bottom }; // selector completo
+    }
+}
+
+int GridEngine::HitTestProfileSwitch(const AppConfig& config, POINT pt) {
+    if (!IsCompact(config.window) || config.profiles.empty()) return SwitchNone;
+    for (int part : { SwitchPrev, SwitchNext, SwitchLabel }) {
+        RECT r = GetProfileSwitchRect(config.window, part);
+        if (PtInRect(&r, pt)) return part;
+    }
+    return SwitchNone;
+}
+
 SIZE GridEngine::CalculateWindowSize(const WindowConfig& cfg) {
-    int gridW = (kPadding * 2) + (cfg.columns * cfg.buttonSize) + ((cfg.columns - 1) * cfg.spacing);
-    int gridH = kHeaderHeight + kPadding + (cfg.rows * cfg.buttonSize) + ((cfg.rows - 1) * cfg.spacing) + kPadding + kFooterHeight;
-    // Asegurar ancho suficiente para acomodar header con marca, pestañas y telemetría
-    int minW = 460;
+    int gridW = GridWidth(cfg);
+    int gridH = HeaderHeight(cfg) + kPadding + (cfg.rows * cfg.buttonSize) + ((cfg.rows - 1) * cfg.spacing) + kPadding + kFooterHeight;
+    // Asegurar ancho suficiente para la cabecera: el diseño normal necesita sitio para marca,
+    // pestañas y telemetría; el compacto (M-28) solo para el LED, el pin y el botón cerrar.
+    int minW = IsCompact(cfg) ? kCompactMinWidth : kFullMinWidth;
     int finalW = std::max(gridW, minW);
     return SIZE{ finalW, gridH };
 }
@@ -344,7 +385,7 @@ RECT GridEngine::GetButtonRect(const WindowConfig& cfg, int index) {
     int row = index / cfg.columns;
 
     int x = startX + col * (cfg.buttonSize + cfg.spacing);
-    int y = kHeaderHeight + kPadding + row * (cfg.buttonSize + cfg.spacing);
+    int y = HeaderHeight(cfg) + kPadding + row * (cfg.buttonSize + cfg.spacing);
 
     return RECT{ x, y, x + cfg.buttonSize, y + cfg.buttonSize };
 }
@@ -361,7 +402,8 @@ int GridEngine::HitTestButton(const WindowConfig& cfg, int maxButtons, POINT pt)
 }
 
 RECT GridEngine::GetProfileTabRect(const AppConfig& config, int profileIndex, int windowWidth) {
-    if (config.profiles.empty() || profileIndex < 0 || profileIndex >= static_cast<int>(config.profiles.size())) {
+    if (config.profiles.empty() || profileIndex < 0 || profileIndex >= static_cast<int>(config.profiles.size()) ||
+        IsCompact(config.window)) { // M-28: en modo compacto no hay pestañas, hay selector
         return RECT{ 0, 0, 0, 0 };
     }
     // M-09: ancho según el texto real de cada pestaña (ver ComputeTabLayout)
@@ -382,12 +424,14 @@ int GridEngine::HitTestProfileTab(const AppConfig& config, int windowWidth, POIN
 RECT GridEngine::GetPagePrevRect(const WindowConfig& cfg) {
     SIZE s = CalculateWindowSize(cfg);
     int y = s.cy - kFooterHeight;
+    if (IsCompact(cfg)) return RECT{ s.cx / 2 - 34, y + 2, s.cx / 2 - 16, y + kFooterHeight - 2 }; // M-28: centrado
     return RECT{ s.cx - 214, y + 2, s.cx - 196, y + kFooterHeight - 2 };
 }
 
 RECT GridEngine::GetPageNextRect(const WindowConfig& cfg) {
     SIZE s = CalculateWindowSize(cfg);
     int y = s.cy - kFooterHeight;
+    if (IsCompact(cfg)) return RECT{ s.cx / 2 + 16, y + 2, s.cx / 2 + 34, y + kFooterHeight - 2 }; // M-28
     return RECT{ s.cx - 162, y + 2, s.cx - 144, y + kFooterHeight - 2 };
 }
 
@@ -408,10 +452,11 @@ RECT GridEngine::GetCloseButtonRect(int windowWidth) {
 }
 
 bool GridEngine::IsInHeaderDraggableArea(const AppConfig& config, int windowWidth, POINT pt) {
-    if (pt.y >= kHeaderHeight || pt.y < 0) return false;
+    if (pt.y >= HeaderHeight(config.window) || pt.y < 0) return false;
 
     // Si coincide con alguna pestaña interactiva o botones, no es arrastre
     if (HitTestProfileTab(config, windowWidth, pt) >= 0) return false;
+    if (HitTestProfileSwitch(config, pt) != SwitchNone) return false; // M-28
 
     RECT rPin = GetPinButtonRect(windowWidth);
     if (PtInRect(&rPin, pt)) return false;
@@ -578,32 +623,46 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     Gdiplus::Font tabEmojiFont(&emojiTabFamily, kTabFontPx, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
     // ==========================================
-    // 2. Header Bar (36px de altura)
+    // 2. Header Bar (36px de altura; M-28: 64px en modo compacto, con el selector de perfil)
     // ==========================================
+    const bool compact = IsCompact(config.window);
+    const float headerH = static_cast<float>(HeaderHeight(config.window));
     Gdiplus::SolidBrush headerBg(th.headerBg);
-    g.FillRectangle(&headerBg, 1.0f, 1.0f, w - 2.0f, static_cast<float>(kHeaderHeight - 1));
+    g.FillRectangle(&headerBg, 1.0f, 1.0f, w - 2.0f, headerH - 1.0f);
 
     Gdiplus::Pen dividerPen(th.divider, 1.0f);
-    g.DrawLine(&dividerPen, 0.0f, static_cast<float>(kHeaderHeight), w, static_cast<float>(kHeaderHeight));
+    g.DrawLine(&dividerPen, 0.0f, headerH, w, headerH);
 
-    // 2.1 Logo / Marca STREAM DECK (M-09: versión compacta "SD" si las pestañas no caben)
-    const TabLayoutCache& tabLayout = ComputeTabLayout(config, static_cast<int>(w), kHeaderHeight);
-    const float brandRight = static_cast<float>(tabLayout.compactBrand ? kBrandCompactRight : kBrandFullRight);
-    Gdiplus::RectF brandRect(10.0f, 6.0f, brandRight - 10.0f, 24.0f);
+    // 2.1 Logo / Marca STREAM DECK (M-09: versión "SD" si las pestañas no caben;
+    // M-28: en modo compacto "SD", o solo el LED si el panel es muy estrecho)
     Gdiplus::SolidBrush brandPillFill(th.pillFill);
     Gdiplus::Pen brandPillStroke(th.pillStroke, 1.0f);
-    DrawRoundedRect(g, brandRect, 6.0f, &brandPillFill, &brandPillStroke);
-
-    // Punto LED verde vivo
     Gdiplus::SolidBrush ledBrush(th.brandLed);
-    g.FillEllipse(&ledBrush, 17.0f, 15.0f, 6.0f, 6.0f);
-
     Gdiplus::SolidBrush brandTextBrush(th.brandText);
-    Gdiplus::RectF brandTextRect(27.0f, 6.0f, brandRight - 29.0f, 24.0f);
-    g.DrawString(tabLayout.compactBrand ? L"SD" : L"STREAM DECK", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
+    if (compact) {
+        const bool showText = w >= 140.0f;
+        Gdiplus::RectF brandRect(10.0f, 6.0f, showText ? 40.0f : 24.0f, 24.0f);
+        DrawRoundedRect(g, brandRect, 6.0f, &brandPillFill, &brandPillStroke);
+        g.FillEllipse(&ledBrush, showText ? 17.0f : 19.0f, 15.0f, 6.0f, 6.0f);
+        if (showText) {
+            Gdiplus::RectF brandTextRect(27.0f, 6.0f, 22.0f, 24.0f);
+            g.DrawString(L"SD", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
+        }
+    } else {
+        const TabLayoutCache& tabLayout = ComputeTabLayout(config, static_cast<int>(w), kHeaderHeight);
+        const float brandRight = static_cast<float>(tabLayout.compactBrand ? kBrandCompactRight : kBrandFullRight);
+        Gdiplus::RectF brandRect(10.0f, 6.0f, brandRight - 10.0f, 24.0f);
+        DrawRoundedRect(g, brandRect, 6.0f, &brandPillFill, &brandPillStroke);
 
-    // 2.2 Pestañas de Perfiles (si hay perfiles configurados)
-    for (size_t i = 0; i < config.profiles.size(); ++i) {
+        // Punto LED verde vivo
+        g.FillEllipse(&ledBrush, 17.0f, 15.0f, 6.0f, 6.0f);
+
+        Gdiplus::RectF brandTextRect(27.0f, 6.0f, brandRight - 29.0f, 24.0f);
+        g.DrawString(tabLayout.compactBrand ? L"SD" : L"STREAM DECK", -1, &headerFont, brandTextRect, &leftFormat, &brandTextBrush);
+    }
+
+    // 2.2 Pestañas de Perfiles (si hay perfiles configurados; en modo compacto, ver 2.2b)
+    for (size_t i = 0; i < config.profiles.size() && !compact; ++i) {
         RECT tabR = GetProfileTabRect(config, static_cast<int>(i), static_cast<int>(w));
         if (tabR.right <= tabR.left) continue;
 
@@ -622,7 +681,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
 
         // M-09: icono con fuente de emojis + nombre en una sola línea con "…" si no cabe
         const auto& prof = config.profiles[i];
-        const TabMetrics& tm = tabLayout.metrics[i];
+        const TabMetrics& tm = ComputeTabLayout(config, static_cast<int>(w), kHeaderHeight).metrics[i];
         Gdiplus::SolidBrush tBrush(isActive ? th.tabTextActive : (isHover ? th.tabTextHover : th.tabTextIdle));
 
         const float innerW = rTab.Width - kTabPadX * 2.0f;
@@ -643,8 +702,70 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         }
     }
 
-    // 2.3 Telemetría en Header: Widget CPU
-    if (config.window.showSystemStats) {
+    // 2.2b M-28: selector de perfil "‹ icono Nombre ›" en una segunda fila (modo compacto)
+    if (compact && !config.profiles.empty()) {
+        const int n = static_cast<int>(config.profiles.size());
+        const int active = std::clamp(config.activeProfileIndex, 0, n - 1);
+        auto toRectF = [](const RECT& r) {
+            return Gdiplus::RectF(static_cast<float>(r.left), static_cast<float>(r.top),
+                                  static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
+        };
+        const Gdiplus::RectF rAll = toRectF(GetProfileSwitchRect(config.window, SwitchNone));
+        const Gdiplus::RectF rPrev = toRectF(GetProfileSwitchRect(config.window, SwitchPrev));
+        const Gdiplus::RectF rNext = toRectF(GetProfileSwitchRect(config.window, SwitchNext));
+        const Gdiplus::RectF rLabel = toRectF(GetProfileSwitchRect(config.window, SwitchLabel));
+
+        const bool labelHover = ctx.hoveredProfileSwitch == SwitchLabel;
+        Gdiplus::SolidBrush swFill(labelHover ? th.tabHover : th.tabActive);
+        Gdiplus::Pen swStroke(th.primary, 1.5f);
+        DrawRoundedRect(g, rAll, std::min(6.0f, th.radius), &swFill, &swStroke);
+
+        // Flechas (atenuadas si solo hay un perfil)
+        const bool canCycle = n > 1;
+        Gdiplus::Color arrowIdle = canCycle ? th.tabTextIdle
+                                            : Gdiplus::Color(70, th.tabTextIdle.GetR(), th.tabTextIdle.GetG(), th.tabTextIdle.GetB());
+        Gdiplus::SolidBrush prevBrush(canCycle && ctx.hoveredProfileSwitch == SwitchPrev ? th.primary : arrowIdle);
+        Gdiplus::SolidBrush nextBrush(canCycle && ctx.hoveredProfileSwitch == SwitchNext ? th.primary : arrowIdle);
+        g.DrawString(L"\u2039", -1, &headerFont, rPrev, &centerFormat, &prevBrush);
+        g.DrawString(L"\u203A", -1, &headerFont, rNext, &centerFormat, &nextBrush);
+
+        // Icono + nombre del perfil activo, centrados y recortados con "…"
+        const auto& prof = config.profiles[active];
+        Gdiplus::SolidBrush swText(labelHover ? th.tabTextHover : th.tabTextActive);
+        const Gdiplus::Font& iconFont = NeedsEmojiFont(prof.icon) ? tabEmojiFont : regularFont;
+        const float iconW = prof.icon.empty() ? 0.0f : MeasureText(g, prof.icon, iconFont) + 1.0f;
+        const float nameW = prof.name.empty() ? 0.0f : MeasureText(g, prof.name, regularFont) + 1.0f;
+        const float gap = (iconW > 0.0f && nameW > 0.0f) ? static_cast<float>(kTabIconGap) : 0.0f;
+        const float innerW = rLabel.Width - 4.0f;
+        float cx = rLabel.X + 2.0f + std::max(0.0f, (innerW - (iconW + gap + nameW)) * 0.5f);
+        const float textY = rLabel.Y - 1.5f; // un poco más arriba para dejar sitio a los puntos
+        if (!prof.icon.empty()) {
+            Gdiplus::RectF iconRect(cx, textY, iconW + 2.0f, rLabel.Height);
+            g.DrawString(prof.icon.c_str(), -1, &iconFont, iconRect, &tabFormat, &swText);
+            cx += iconW + gap;
+        }
+        const float nameAvail = rLabel.X + rLabel.Width - 2.0f - cx;
+        if (nameAvail > 4.0f && !prof.name.empty()) {
+            Gdiplus::RectF nameRect(cx, textY, nameAvail + 1.0f, rLabel.Height);
+            g.DrawString(prof.name.c_str(), -1, &regularFont, nameRect, &tabFormat, &swText);
+        }
+
+        // Puntos de posición bajo el nombre (hasta 8 perfiles)
+        if (n > 1 && n <= 8) {
+            const float dot = 3.0f, dotGap = 4.0f;
+            const float total = n * dot + (n - 1) * dotGap;
+            float dx = rAll.X + (rAll.Width - total) * 0.5f;
+            const float dy = rAll.Y + rAll.Height - 5.0f;
+            Gdiplus::SolidBrush dotOn(th.primary);
+            Gdiplus::SolidBrush dotOff(Gdiplus::Color(110, th.tabTextIdle.GetR(), th.tabTextIdle.GetG(), th.tabTextIdle.GetB()));
+            for (int i = 0; i < n; ++i, dx += dot + dotGap) {
+                g.FillEllipse(i == active ? &dotOn : &dotOff, dx, dy, dot, dot);
+            }
+        }
+    }
+
+    // 2.3 Telemetría en Header: Widget CPU (M-28: no cabe en modo compacto)
+    if (config.window.showSystemStats && !compact) {
         int cpuX = static_cast<int>(w) - 138;
         Gdiplus::RectF cpuRect(static_cast<float>(cpuX), 6.0f, 72.0f, 24.0f);
         Gdiplus::SolidBrush cpuFill(th.pillFill);
@@ -1064,11 +1185,14 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         ? Gdiplus::Color(255, 245, 158, 11)   // Ámbar en ejecución
         : Gdiplus::Color(255, 52, 211, 153);  // Esmeralda en listo
     Gdiplus::SolidBrush statusLedBrush(ledColor);
-    g.FillEllipse(&statusLedBrush, 14.0f, footerY + 8.5f, 6.0f, 6.0f);
-
-    std::wstring statusStr = ctx.statusMessage.empty() ? L"Listo • Stream Deck Virtual activo" : ctx.statusMessage;
     const int pageCount = config.PageCount();
-    Gdiplus::RectF statusRect(26.0f, footerY, w - (pageCount > 1 ? 244.0f : 170.0f), static_cast<float>(kFooterHeight));
+    g.FillEllipse(&statusLedBrush, compact ? 10.0f : 14.0f, footerY + 8.5f, 6.0f, 6.0f);
+
+    std::wstring statusStr = ctx.statusMessage.empty() ? (compact ? L"Listo" : L"Listo • Stream Deck Virtual activo") : ctx.statusMessage;
+    // M-28: en modo compacto el texto ocupa todo el ancho, o se oculta si hay indicador de página
+    const float statusW = compact ? (pageCount > 1 ? 0.0f : w - 28.0f)
+                                  : w - (pageCount > 1 ? 244.0f : 170.0f);
+    Gdiplus::RectF statusRect(compact ? 20.0f : 26.0f, footerY, std::max(0.0f, statusW), static_cast<float>(kFooterHeight));
     Gdiplus::SolidBrush statusTextBrush(th.mutedText);
     // Siempre en una línea: los mensajes largos se recortan con "…" (M-18)
     Gdiplus::StringFormat statusFormat;
@@ -1076,7 +1200,9 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     statusFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
     statusFormat.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
     statusFormat.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-    g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &statusFormat, &statusTextBrush);
+    if (statusW > 0.0f) {
+        g.DrawString(statusStr.c_str(), -1, &smallFont, statusRect, &statusFormat, &statusTextBrush);
+    }
 
     // M-24: indicador de página "◀ 1/3 ▶"
     if (pageCount > 1) {
@@ -1098,7 +1224,7 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     }
 
     // RAM del sistema en extremo derecho
-    if (config.window.showSystemStats && ctx.ramUsedMB > 0) {
+    if (config.window.showSystemStats && ctx.ramUsedMB > 0 && !compact) {
         std::wstring ramStr = L"RAM: " + std::to_wstring(ctx.ramUsedMB) + L" MB";
         Gdiplus::RectF ramRect(w - 140.0f, footerY, 126.0f, static_cast<float>(kFooterHeight));
         Gdiplus::StringFormat rightFormat;

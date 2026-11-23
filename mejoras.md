@@ -124,6 +124,7 @@ tests/
 | Páginas dentro de un perfil (M-24) | `GridEngine.cpp`, `MainWindow.cpp` | "◀ 1/3 ▶" en el pie y rueda del ratón |
 | Tests unitarios (M-25) | `tests/TestMain.cpp`, `CMakeLists.txt` | `ctest --test-dir build --output-on-failure` |
 | Integración continua (M-26) | `.github/workflows/build.yml` | MSYS2 UCRT64 + Ninja, artefacto con la app |
+| Modo vertical / compacto (M-28) | `GridEngine.cpp`, `MainWindow.cpp` | Selector "‹ perfil ›" en lugar de pestañas; "Girar panel" en el menú contextual |
 
 ### Dependencias Externas
 
@@ -168,6 +169,7 @@ tests/
 | M-25 | Tests Unitarios del Núcleo | 🟡 Media | ✅ COMPLETADA | — |
 | M-26 | Integración Continua (GitHub Actions) | 🟢 Baja | ✅ COMPLETADA | M-25 |
 | M-27 | ZIP Integrado (miniz) para .sdprofile | 🟢 Baja | ✅ COMPLETADA | M-06 |
+| M-28 | Modo Vertical / Compacto (una columna) | 🟢 Baja | ✅ COMPLETADA | M-09, M-24 |
 
 ---
 
@@ -1709,3 +1711,50 @@ Eliminar la dependencia de PowerShell al exportar/importar perfiles: es lenta (1
 > - Seguridad al importar: se rechazan entradas con ruta absoluta, unidad o `..` (zip-slip) y paquetes de más de 200 MB descomprimidos.
 > - El formato `.sdprofile` no cambia: los paquetes creados con la versión anterior (PowerShell) se siguen importando.
 > - Verificado con un programa de prueba: exportar e importar un perfil "Perfil ñ 💻" con icono `terminal ñ.png` y script usados también en un paso de macro, en rutas con espacios, `ñ` y `&`; importar un paquete antiguo creado con `System.IO.Compression.ZipFile`; y un ZIP con `../evil.txt`, que se rechaza sin escribir fuera de la carpeta de destino.
+
+---
+
+## M-28: Modo Vertical / Compacto (una columna)
+
+### Objetivo
+
+Poder usar el panel como una tira vertical estrecha (1 columna × N filas, o 2 columnas) que se vea bien y ocupe poco. Hasta ahora el ancho mínimo era 460 px, fijado por la cabecera horizontal (marca, pestañas de perfil, CPU, pin y cerrar), así que una sola columna dejaba la rejilla perdida en medio de una ventana ancha.
+
+### Diseño de Interfaz
+
+- **Automático:** si la rejilla mide menos de 300 px de ancho lógico (p. ej. 1 columna, o 2 columnas de botones medianos), el panel pasa a **modo compacto** y su ancho se ajusta a la rejilla (mínimo 108 px).
+- **Cabecera en dos filas:**
+  - Fila 1: LED de marca ("SD" si cabe), 📌 y ✕.
+  - Fila 2: **selector de perfil** `‹ 💻 Nombre ›` con puntos de posición (hasta 8 perfiles). `‹` / `›` pasan al perfil anterior / siguiente (de forma circular); un clic en el nombre abre un menú con todos los perfiles.
+- **Rueda del ratón sobre la cabecera:** cambia de perfil (en los dos modos). Sobre la rejilla sigue cambiando de página (M-24).
+- **Pie compacto:** LED + mensaje de estado recortado con "…", o el indicador de página `◀ 1/2 ▶` centrado si hay varias páginas. CPU y RAM no se muestran en este modo.
+- **Girar panel:** nueva opción del menú contextual que intercambia filas y columnas (`4×2 → 2×4`) y lo guarda en `config.json`.
+
+### Especificación Técnica
+
+- `GridEngine::IsCompact(cfg)`: ancho de la rejilla < `kCompactThreshold` (300).
+- `GridEngine::HeaderHeight(cfg)`: 36 px, o 64 px en modo compacto (fila extra `kSwitcherHeight`). Lo usan el tamaño de ventana, la posición de los botones y la zona de arrastre.
+- `GetProfileSwitchRect(cfg, part)` / `HitTestProfileSwitch(config, pt)`: zonas del selector (anterior, nombre, siguiente).
+- En modo compacto `GetProfileTabRect()` devuelve un rectángulo vacío (no hay pestañas) y las flechas de página se centran en el pie.
+
+### Archivos
+
+| Archivo | Cambio |
+|:---|:---|
+| `src/ui/GridEngine.h/.cpp` | Modo compacto, selector de perfil, cabecera y pie adaptados |
+| `src/ui/MainWindow.h/.cpp` | Clics y hover del selector, menú de perfiles, rueda sobre la cabecera, "Girar panel" |
+
+### Registro de Implementación
+
+> **Estado:** ✅ COMPLETADA
+> **Fecha:** 2026-11-23
+> **Archivos creados:** —
+> **Archivos modificados:**
+> - `src/ui/GridEngine.h/.cpp` (`IsCompact()`, `HeaderHeight()`, `GetProfileSwitchRect()`, `HitTestProfileSwitch()`; ancho mínimo 108 px en modo compacto y 460 px en el normal; cabecera de dos filas con selector `‹ icono Nombre ›` y puntos de posición; marca reducida a "SD" o solo LED; sin CPU/RAM; pie con estado a todo el ancho o indicador de página centrado; `RenderContext::hoveredProfileSwitch`)
+> - `src/ui/MainWindow.h/.cpp` (`CycleProfile()`, `ShowProfileMenu()`, `RotatePanel()` y `CmdRotatePanel`; hover y clic en el selector; `WM_MOUSEWHEEL` sobre la cabecera cambia de perfil; los nombres de perfil con `&` se muestran bien en los menús)
+>
+> **Notas:**
+> - El modo es automático y no añade campos a `config.json`: basta con poner 1 columna (o usar *Girar panel*).
+> - "Girar panel" se desactiva si el panel es cuadrado o si tiene más de 12 columnas (el máximo de filas es 12).
+> - Corregido de paso: en el submenú *Cambiar Perfil* un nombre como "Dev & Code" aparecía como "Dev _Code" (Windows interpretaba el `&` como tecla de acceso).
+> - Verificado con capturas de una copia aislada: 1×5 con botones de 80 px (ventana de 108×552); clic en `›` → pasa a "Sistema & Tools" y el pie muestra `◀ 1/2 ▶` centrado; clic en el nombre → menú con los dos perfiles; rueda sobre la cabecera → cambia de perfil; 2×4 con botones de 94 px (222×518) con la marca "SD"; *Girar panel* desde un 4×2 → `config.json` queda en 2×4 y la ventana se redimensiona.

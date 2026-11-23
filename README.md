@@ -12,6 +12,7 @@ Aplicación nativa para Windows desarrollada en **C++20 y Win32 API pura / GDI+*
 - **Siete tipos de acción:** programas (`exec`), scripts (`batch`), URLs / carpetas / ajustes (`open`), envío de teclas y texto (`keys`), macros de varios pasos (`multi`), control de volumen y micrófono (`audio`) y conmutadores On/Off (`toggle`).
 - **Ejecución sin bloqueo:** Las acciones se lanzan en segundo plano sin congelar la interfaz.
 - **Perfiles, páginas y cambio automático:** Varias rejillas en pestañas, paginación cuando hay más botones que huecos y activación de perfiles según la aplicación en primer plano.
+- **Modo vertical compacto:** Con una sola columna el panel se convierte en una tira estrecha con selector de perfil `‹ perfil ›`; "Girar panel" intercambia filas y columnas.
 - **Atajos globales:** Por botón y para mostrar/ocultar el panel, con grabación desde el editor.
 - **Editor Visual:** Configura todo sin tocar el JSON; también desde el clic derecho de cada botón. Arrastra archivos sobre el panel para crear botones.
 - **Recarga automática:** Los cambios en `config.json` se aplican solos al guardar.

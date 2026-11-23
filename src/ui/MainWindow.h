@@ -99,6 +99,7 @@ private:
     int m_hoveredIndex = -1;
     int m_pressedIndex = -1;
     int m_hoveredProfileIndex = -1;
+    int m_hoveredProfileSwitch = 0; // M-28: parte del selector de perfil bajo el cursor
     bool m_hoveredPin = false;
     bool m_hoveredClose = false;
     bool m_trackingMouse = false;
@@ -127,6 +128,11 @@ private:
     HWINEVENTHOOK m_foregroundHook = nullptr;
     HWND m_lastExternalForeground = nullptr;
     static MainWindow* s_instance;
+
+    // M-28: modo compacto / vertical
+    void CycleProfile(int delta);
+    void ShowProfileMenu();
+    void RotatePanel();
     bool m_trayBalloonShown = false;
     HICON m_iconSmall = nullptr;
     HICON m_iconLarge = nullptr;
@@ -170,7 +176,8 @@ private:
         CmdExportProfile = 2010, // M-06
         CmdImportProfile = 2011, // M-06
         CmdEditButton = 2012,    // M-19
-        CmdAddButtonHere = 2013  // M-19
+        CmdAddButtonHere = 2013, // M-19
+        CmdRotatePanel = 2014    // M-28
     };
 
     // M-06
