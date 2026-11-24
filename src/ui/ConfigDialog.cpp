@@ -54,6 +54,8 @@ enum ControlIds : int {
     IDC_BTN_REC_PANEL_HOTKEY,
     IDC_BTN_CLEAR_PANEL_HOTKEY,
     IDC_LABEL_UISCALE_VAL,
+    IDC_SLIDER_ICONSCALE,
+    IDC_LABEL_ICONSCALE_VAL,
 
     // Tab 2: Perfiles
     IDC_LIST_PROFILES = 200,
@@ -144,6 +146,7 @@ struct DialogState {
     HWND hCheckAutoStart = nullptr; // M-07
     HWND hSliderFeedback = nullptr, hLabelFeedbackVal = nullptr;
     HWND hSliderUiScale = nullptr, hLabelUiScaleVal = nullptr; // M-14
+    HWND hSliderIconScale = nullptr, hLabelIconScaleVal = nullptr;
 
     // Tab 1
     HWND hListProfiles = nullptr;
@@ -291,6 +294,10 @@ void UpdateSliderLabels(DialogState& state) {
     if (state.hSliderUiScale) {
         int scalePct = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0));
         SetWindowTextW(state.hLabelUiScaleVal, (std::to_wstring(scalePct) + L" %").c_str());
+    }
+    if (state.hSliderIconScale) {
+        int iconPct = static_cast<int>(SendMessageW(state.hSliderIconScale, TBM_GETPOS, 0, 0));
+        SetWindowTextW(state.hLabelIconScaleVal, (std::to_wstring(iconPct) + L" %").c_str());
     }
 }
 
@@ -752,9 +759,7 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.opacity = opcInt / 100.0;
 
     int themeSel = static_cast<int>(SendMessageW(state.hComboTheme, CB_GETCURSEL, 0, 0));
-    if (themeSel == 1) state.editConfig.window.theme = "cyber";
-    else if (themeSel == 2) state.editConfig.window.theme = "titanium";
-    else state.editConfig.window.theme = "obsidian";
+    state.editConfig.window.theme = (themeSel >= 0 && themeSel < kThemeCount) ? kThemes[themeSel].id : kThemes[0].id;
 
     state.editConfig.window.alwaysOnTop = (SendMessageW(state.hCheckTopmost, BM_GETCHECK, 0, 0) == BST_CHECKED);
     state.editConfig.window.showSystemStats = (SendMessageW(state.hCheckStats, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -763,6 +768,7 @@ void ReadAllData(DialogState& state) {
     state.editConfig.window.autoSwitchProfiles = (SendMessageW(state.hCheckAutoSwitch, BM_GETCHECK, 0, 0) == BST_CHECKED); // M-22
     state.editConfig.executingFeedbackMs = static_cast<int>(SendMessageW(state.hSliderFeedback, TBM_GETPOS, 0, 0));
     state.editConfig.window.uiScale = static_cast<int>(SendMessageW(state.hSliderUiScale, TBM_GETPOS, 0, 0)) / 100.0; // M-14
+    state.editConfig.window.iconScale = static_cast<int>(SendMessageW(state.hSliderIconScale, TBM_GETPOS, 0, 0));
     if (state.recordingHotkey && state.recEdit == state.hEditPanelHotkey) StopHotkeyRecording(state, true);
     state.editConfig.window.toggleHotkey = HotkeyManager::Normalize(GetWindowTextString(state.hEditPanelHotkey)); // M-17
 
@@ -862,13 +868,13 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 
             yOff += 35;
             AddTab0(CreateWindowExW(0, L"STATIC", L"Tema Visual:", WS_CHILD, 30, yOff + 3, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
-            pState->hComboTheme = AddTab0(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 160, yOff, 200, 120, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_THEME), cs->hInstance, nullptr));
-            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Obsidian Mica (Oscuro Elegante)"));
-            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Cyber Neon (Borde Cian)"));
-            SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Titanium Dark (Gris Metálico)"));
-            if (pState->editConfig.window.theme == "cyber") SendMessageW(pState->hComboTheme, CB_SETCURSEL, 1, 0);
-            else if (pState->editConfig.window.theme == "titanium") SendMessageW(pState->hComboTheme, CB_SETCURSEL, 2, 0);
-            else SendMessageW(pState->hComboTheme, CB_SETCURSEL, 0, 0);
+            pState->hComboTheme = AddTab0(CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 160, yOff, 255, 260, hWnd, reinterpret_cast<HMENU>(IDC_COMBO_THEME), cs->hInstance, nullptr));
+            int selectedThemeIdx = 0;
+            for (int t = 0; t < kThemeCount; ++t) {
+                SendMessageW(pState->hComboTheme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kThemes[t].displayName));
+                if (pState->editConfig.window.theme == kThemes[t].id) selectedThemeIdx = t;
+            }
+            SendMessageW(pState->hComboTheme, CB_SETCURSEL, selectedThemeIdx, 0);
 
             yOff += 35;
             AddTab0(CreateWindowExW(0, L"STATIC", L"Animación Clic (ms):", WS_CHILD, 30, yOff, 120, 20, hWnd, nullptr, cs->hInstance, nullptr));
@@ -916,6 +922,15 @@ LRESULT CALLBACK DialogWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
             pState->hBtnRecPanelHotkey = AddTab0(CreateWindowExW(0, L"BUTTON", L"Grabar", WS_CHILD, 565, 172, 58, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_REC_PANEL_HOTKEY), cs->hInstance, nullptr));
             AddTab0(CreateWindowExW(0, L"BUTTON", L"Quitar", WS_CHILD, 627, 172, 55, 22, hWnd, reinterpret_cast<HMENU>(IDC_BTN_CLEAR_PANEL_HOTKEY), cs->hInstance, nullptr));
             AddTab0(CreateWindowExW(0, L"STATIC", L"Muestra el panel desde cualquier aplicación; si ya está al frente, lo oculta en la bandeja.", WS_CHILD, 450, 200, 240, 50, hWnd, nullptr, cs->hInstance, nullptr));
+
+            // Tamaño relativo del ícono respecto al botón (independiente de buttonSize)
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Tamaño icono (%):", WS_CHILD, 450, 265, 140, 20, hWnd, nullptr, cs->hInstance, nullptr));
+            pState->hSliderIconScale = AddTab0(CreateWindowExW(0, TRACKBAR_CLASS, L"", WS_CHILD, 450, 287, 170, 24, hWnd, reinterpret_cast<HMENU>(IDC_SLIDER_ICONSCALE), cs->hInstance, nullptr));
+            pState->hLabelIconScaleVal = AddTab0(CreateWindowExW(0, L"STATIC", L"45 %", WS_CHILD, 625, 289, 60, 20, hWnd, reinterpret_cast<HMENU>(IDC_LABEL_ICONSCALE_VAL), cs->hInstance, nullptr));
+            SendMessageW(pState->hSliderIconScale, TBM_SETRANGE, TRUE, MAKELPARAM(25, 100));
+            SendMessageW(pState->hSliderIconScale, TBM_SETPAGESIZE, 0, 10);
+            SendMessageW(pState->hSliderIconScale, TBM_SETPOS, TRUE, std::clamp(pState->editConfig.window.iconScale, 25, 100));
+            AddTab0(CreateWindowExW(0, L"STATIC", L"Proporción del icono dentro del botón (100 % ocupa casi todo el botón, sin alterar su tamaño).", WS_CHILD, 450, 315, 240, 48, hWnd, nullptr, cs->hInstance, nullptr));
 
             UpdateSliderLabels(*pState);
 

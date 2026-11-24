@@ -30,6 +30,7 @@ struct ThemePalette {
     Gdiplus::Color ghostTop, ghostBottom;
     float radius;      // radio de esquina de los botones
     float winBorderW;  // grosor del borde de la ventana
+    bool isLight = false; // true en temas claros (ajusta estados dinámicos)
 };
 
 ThemePalette MakeObsidian() {
@@ -173,12 +174,356 @@ ThemePalette MakeTitanium() {
     return p;
 }
 
+// Arctic Nord: pizarra ártica suave inspirada en Nord con acentos hielo y verde aurora.
+ThemePalette MakeNord() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(252, 46, 52, 64);
+    p.bgBottom = Gdiplus::Color(252, 34, 39, 49);
+    p.winBorder = Gdiplus::Color(220, 136, 192, 208);
+    p.headerBg = Gdiplus::Color(210, 59, 66, 82);
+    p.divider = Gdiplus::Color(110, 136, 192, 208);
+    p.pillFill = Gdiplus::Color(215, 40, 45, 56);
+    p.pillStroke = Gdiplus::Color(150, 136, 192, 208);
+    p.brandText = Gdiplus::Color(255, 236, 239, 244);
+    p.brandLed = Gdiplus::Color(255, 163, 190, 140);
+    p.primary = Gdiplus::Color(255, 136, 192, 208);
+    p.tabActive = Gdiplus::Color(245, 76, 86, 106);
+    p.tabHover = Gdiplus::Color(210, 67, 76, 94);
+    p.tabIdle = Gdiplus::Color(150, 46, 52, 64);
+    p.tabBorderHover = Gdiplus::Color(200, 136, 192, 208);
+    p.tabBorderIdle = Gdiplus::Color(80, 216, 222, 233);
+    p.tabTextActive = Gdiplus::Color(255, 236, 239, 244);
+    p.tabTextHover = Gdiplus::Color(255, 229, 233, 240);
+    p.tabTextIdle = Gdiplus::Color(215, 185, 196, 212);
+    p.chromeFill = Gdiplus::Color(170, 50, 57, 71);
+    p.chromeFillHover = Gdiplus::Color(220, 76, 86, 106);
+    p.btnTop = Gdiplus::Color(255, 67, 76, 94);
+    p.btnBottom = Gdiplus::Color(255, 49, 56, 70);
+    p.btnBorder = Gdiplus::Color(140, 136, 192, 208);
+    p.btnHoverTop = Gdiplus::Color(255, 84, 95, 118);
+    p.btnHoverBottom = Gdiplus::Color(255, 62, 70, 88);
+    p.btnPressTop = Gdiplus::Color(255, 42, 48, 60);
+    p.btnPressBottom = Gdiplus::Color(255, 35, 40, 50);
+    p.bevel = Gdiplus::Color(95, 236, 239, 244);
+    p.emptyFill = Gdiplus::Color(110, 40, 45, 56);
+    p.emptyStroke = Gdiplus::Color(60, 136, 192, 208);
+    p.badgeFill = Gdiplus::Color(225, 36, 41, 52);
+    p.badgeStroke = Gdiplus::Color(170, 136, 192, 208);
+    p.badgeText = Gdiplus::Color(255, 229, 233, 240);
+    p.labelText = Gdiplus::Color(255, 236, 239, 244);
+    p.subLabelText = Gdiplus::Color(225, 180, 192, 208);
+    p.mutedText = Gdiplus::Color(225, 190, 200, 216);
+    p.footerBg = Gdiplus::Color(200, 38, 43, 54);
+    p.ghostTop = Gdiplus::Color(230, 84, 95, 118);
+    p.ghostBottom = Gdiplus::Color(230, 52, 60, 75);
+    p.radius = 12.0f;
+    p.winBorderW = 1.3f;
+    return p;
+}
+
+// Matrix Emerald: negro bosque profundo con cristal verde fosforescente y estética terminal.
+ThemePalette MakeEmerald() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(254, 5, 19, 13);
+    p.bgBottom = Gdiplus::Color(254, 2, 10, 6);
+    p.winBorder = Gdiplus::Color(240, 16, 185, 129);
+    p.headerBg = Gdiplus::Color(215, 7, 34, 23);
+    p.divider = Gdiplus::Color(140, 16, 185, 129);
+    p.pillFill = Gdiplus::Color(225, 4, 20, 13);
+    p.pillStroke = Gdiplus::Color(190, 52, 211, 153);
+    p.brandText = Gdiplus::Color(255, 167, 243, 208);
+    p.brandLed = Gdiplus::Color(255, 163, 230, 53);
+    p.primary = Gdiplus::Color(255, 52, 211, 153);
+    p.tabActive = Gdiplus::Color(240, 14, 62, 42);
+    p.tabHover = Gdiplus::Color(205, 10, 46, 31);
+    p.tabIdle = Gdiplus::Color(150, 5, 24, 16);
+    p.tabBorderHover = Gdiplus::Color(230, 52, 211, 153);
+    p.tabBorderIdle = Gdiplus::Color(95, 16, 185, 129);
+    p.tabTextActive = Gdiplus::Color(255, 220, 252, 231);
+    p.tabTextHover = Gdiplus::Color(255, 167, 243, 208);
+    p.tabTextIdle = Gdiplus::Color(210, 110, 200, 160);
+    p.chromeFill = Gdiplus::Color(190, 6, 26, 18);
+    p.chromeFillHover = Gdiplus::Color(225, 14, 58, 40);
+    p.btnTop = Gdiplus::Color(255, 11, 43, 30);
+    p.btnBottom = Gdiplus::Color(255, 5, 23, 16);
+    p.btnBorder = Gdiplus::Color(145, 16, 185, 129);
+    p.btnHoverTop = Gdiplus::Color(255, 18, 64, 45);
+    p.btnHoverBottom = Gdiplus::Color(255, 9, 34, 24);
+    p.btnPressTop = Gdiplus::Color(255, 4, 18, 12);
+    p.btnPressBottom = Gdiplus::Color(255, 2, 10, 7);
+    p.bevel = Gdiplus::Color(130, 52, 211, 153);
+    p.emptyFill = Gdiplus::Color(115, 4, 18, 12);
+    p.emptyStroke = Gdiplus::Color(65, 16, 185, 129);
+    p.badgeFill = Gdiplus::Color(230, 4, 28, 18);
+    p.badgeStroke = Gdiplus::Color(210, 52, 211, 153);
+    p.badgeText = Gdiplus::Color(255, 187, 247, 208);
+    p.labelText = Gdiplus::Color(255, 225, 252, 238);
+    p.subLabelText = Gdiplus::Color(220, 110, 215, 170);
+    p.mutedText = Gdiplus::Color(220, 110, 215, 170);
+    p.footerBg = Gdiplus::Color(210, 4, 22, 15);
+    p.ghostTop = Gdiplus::Color(230, 18, 68, 48);
+    p.ghostBottom = Gdiplus::Color(230, 6, 26, 18);
+    p.radius = 6.0f;
+    p.winBorderW = 1.5f;
+    return p;
+}
+
+// Crimson Gaming: carbón obsidiana con energía rubí/escarlata y bordes marcados.
+ThemePalette MakeCrimson() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(254, 22, 10, 14);
+    p.bgBottom = Gdiplus::Color(254, 11, 5, 8);
+    p.winBorder = Gdiplus::Color(240, 244, 63, 94);
+    p.headerBg = Gdiplus::Color(215, 36, 14, 20);
+    p.divider = Gdiplus::Color(140, 244, 63, 94);
+    p.pillFill = Gdiplus::Color(225, 24, 9, 14);
+    p.pillStroke = Gdiplus::Color(190, 251, 113, 133);
+    p.brandText = Gdiplus::Color(255, 255, 228, 230);
+    p.brandLed = Gdiplus::Color(255, 251, 113, 133);
+    p.primary = Gdiplus::Color(255, 244, 63, 94);
+    p.tabActive = Gdiplus::Color(240, 88, 22, 38);
+    p.tabHover = Gdiplus::Color(205, 58, 18, 28);
+    p.tabIdle = Gdiplus::Color(150, 28, 10, 16);
+    p.tabBorderHover = Gdiplus::Color(230, 251, 113, 133);
+    p.tabBorderIdle = Gdiplus::Color(95, 244, 63, 94);
+    p.tabTextActive = Gdiplus::Color(255, 255, 241, 242);
+    p.tabTextHover = Gdiplus::Color(255, 254, 205, 211);
+    p.tabTextIdle = Gdiplus::Color(210, 215, 160, 172);
+    p.chromeFill = Gdiplus::Color(190, 32, 12, 18);
+    p.chromeFillHover = Gdiplus::Color(225, 76, 22, 36);
+    p.btnTop = Gdiplus::Color(255, 44, 18, 26);
+    p.btnBottom = Gdiplus::Color(255, 24, 9, 14);
+    p.btnBorder = Gdiplus::Color(140, 244, 63, 94);
+    p.btnHoverTop = Gdiplus::Color(255, 68, 24, 38);
+    p.btnHoverBottom = Gdiplus::Color(255, 36, 14, 22);
+    p.btnPressTop = Gdiplus::Color(255, 20, 8, 12);
+    p.btnPressBottom = Gdiplus::Color(255, 12, 4, 7);
+    p.bevel = Gdiplus::Color(120, 251, 113, 133);
+    p.emptyFill = Gdiplus::Color(110, 22, 9, 13);
+    p.emptyStroke = Gdiplus::Color(65, 244, 63, 94);
+    p.badgeFill = Gdiplus::Color(230, 48, 10, 20);
+    p.badgeStroke = Gdiplus::Color(215, 251, 113, 133);
+    p.badgeText = Gdiplus::Color(255, 255, 228, 230);
+    p.labelText = Gdiplus::Color(255, 255, 241, 242);
+    p.subLabelText = Gdiplus::Color(220, 225, 165, 178);
+    p.mutedText = Gdiplus::Color(220, 225, 165, 178);
+    p.footerBg = Gdiplus::Color(210, 26, 10, 15);
+    p.ghostTop = Gdiplus::Color(230, 74, 26, 40);
+    p.ghostBottom = Gdiplus::Color(230, 32, 12, 18);
+    p.radius = 7.0f;
+    p.winBorderW = 1.5f;
+    return p;
+}
+
+// Synthwave Sunset: violeta cósmico profundo con calidez ámbar-oro y rosa atardecer.
+ThemePalette MakeSunset() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(253, 30, 11, 48);
+    p.bgBottom = Gdiplus::Color(253, 16, 5, 28);
+    p.winBorder = Gdiplus::Color(235, 236, 72, 153);
+    p.headerBg = Gdiplus::Color(215, 45, 16, 71);
+    p.divider = Gdiplus::Color(135, 244, 114, 182);
+    p.pillFill = Gdiplus::Color(225, 28, 9, 46);
+    p.pillStroke = Gdiplus::Color(195, 245, 158, 11);
+    p.brandText = Gdiplus::Color(255, 254, 243, 199);
+    p.brandLed = Gdiplus::Color(255, 251, 191, 36);
+    p.primary = Gdiplus::Color(255, 245, 158, 11);
+    p.tabActive = Gdiplus::Color(240, 88, 28, 105);
+    p.tabHover = Gdiplus::Color(205, 64, 22, 88);
+    p.tabIdle = Gdiplus::Color(150, 34, 12, 54);
+    p.tabBorderHover = Gdiplus::Color(230, 251, 191, 36);
+    p.tabBorderIdle = Gdiplus::Color(95, 236, 72, 153);
+    p.tabTextActive = Gdiplus::Color(255, 254, 243, 199);
+    p.tabTextHover = Gdiplus::Color(255, 252, 231, 243);
+    p.tabTextIdle = Gdiplus::Color(215, 216, 170, 225);
+    p.chromeFill = Gdiplus::Color(190, 38, 14, 60);
+    p.chromeFillHover = Gdiplus::Color(225, 78, 26, 98);
+    p.btnTop = Gdiplus::Color(255, 54, 20, 84);
+    p.btnBottom = Gdiplus::Color(255, 30, 10, 50);
+    p.btnBorder = Gdiplus::Color(145, 236, 72, 153);
+    p.btnHoverTop = Gdiplus::Color(255, 78, 28, 112);
+    p.btnHoverBottom = Gdiplus::Color(255, 44, 16, 70);
+    p.btnPressTop = Gdiplus::Color(255, 24, 8, 40);
+    p.btnPressBottom = Gdiplus::Color(255, 16, 5, 28);
+    p.bevel = Gdiplus::Color(125, 251, 191, 36);
+    p.emptyFill = Gdiplus::Color(110, 26, 9, 44);
+    p.emptyStroke = Gdiplus::Color(65, 236, 72, 153);
+    p.badgeFill = Gdiplus::Color(230, 52, 14, 62);
+    p.badgeStroke = Gdiplus::Color(220, 251, 191, 36);
+    p.badgeText = Gdiplus::Color(255, 254, 240, 138);
+    p.labelText = Gdiplus::Color(255, 253, 242, 248);
+    p.subLabelText = Gdiplus::Color(220, 244, 180, 212);
+    p.mutedText = Gdiplus::Color(220, 232, 175, 215);
+    p.footerBg = Gdiplus::Color(210, 28, 10, 46);
+    p.ghostTop = Gdiplus::Color(230, 84, 30, 118);
+    p.ghostBottom = Gdiplus::Color(230, 38, 14, 62);
+    p.radius = 12.0f;
+    p.winBorderW = 1.5f;
+    return p;
+}
+
+// Royal Amethyst: terciopelo púrpura oscuro estilo Catppuccin/Dracula con cristal lavanda.
+ThemePalette MakeAmethyst() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(252, 26, 20, 38);
+    p.bgBottom = Gdiplus::Color(252, 16, 12, 26);
+    p.winBorder = Gdiplus::Color(215, 168, 85, 247);
+    p.headerBg = Gdiplus::Color(205, 36, 28, 53);
+    p.divider = Gdiplus::Color(105, 192, 132, 252);
+    p.pillFill = Gdiplus::Color(215, 24, 18, 36);
+    p.pillStroke = Gdiplus::Color(150, 192, 132, 252);
+    p.brandText = Gdiplus::Color(255, 243, 232, 255);
+    p.brandLed = Gdiplus::Color(255, 94, 234, 212);
+    p.primary = Gdiplus::Color(255, 192, 132, 252);
+    p.tabActive = Gdiplus::Color(240, 68, 48, 102);
+    p.tabHover = Gdiplus::Color(200, 50, 36, 76);
+    p.tabIdle = Gdiplus::Color(140, 28, 22, 44);
+    p.tabBorderHover = Gdiplus::Color(210, 192, 132, 252);
+    p.tabBorderIdle = Gdiplus::Color(80, 192, 132, 252);
+    p.tabTextActive = Gdiplus::Color(255, 250, 245, 255);
+    p.tabTextHover = Gdiplus::Color(255, 233, 213, 255);
+    p.tabTextIdle = Gdiplus::Color(205, 185, 168, 212);
+    p.chromeFill = Gdiplus::Color(175, 32, 24, 48);
+    p.chromeFillHover = Gdiplus::Color(220, 62, 46, 92);
+    p.btnTop = Gdiplus::Color(255, 44, 34, 64);
+    p.btnBottom = Gdiplus::Color(255, 26, 20, 40);
+    p.btnBorder = Gdiplus::Color(130, 192, 132, 252);
+    p.btnHoverTop = Gdiplus::Color(255, 62, 48, 90);
+    p.btnHoverBottom = Gdiplus::Color(255, 38, 28, 58);
+    p.btnPressTop = Gdiplus::Color(255, 22, 16, 34);
+    p.btnPressBottom = Gdiplus::Color(255, 15, 11, 24);
+    p.bevel = Gdiplus::Color(100, 233, 213, 255);
+    p.emptyFill = Gdiplus::Color(105, 24, 18, 36);
+    p.emptyStroke = Gdiplus::Color(55, 192, 132, 252);
+    p.badgeFill = Gdiplus::Color(225, 22, 16, 36);
+    p.badgeStroke = Gdiplus::Color(180, 192, 132, 252);
+    p.badgeText = Gdiplus::Color(255, 233, 213, 255);
+    p.labelText = Gdiplus::Color(255, 245, 240, 255);
+    p.subLabelText = Gdiplus::Color(215, 192, 175, 220);
+    p.mutedText = Gdiplus::Color(215, 192, 175, 220);
+    p.footerBg = Gdiplus::Color(195, 22, 17, 34);
+    p.ghostTop = Gdiplus::Color(230, 68, 52, 98);
+    p.ghostBottom = Gdiplus::Color(230, 34, 26, 52);
+    p.radius = 15.0f;
+    p.winBorderW = 1.3f;
+    return p;
+}
+
+// Carbon Gold: fibra de carbono mate con acabados en oro champán y texto marfil.
+ThemePalette MakeGold() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(254, 23, 21, 18);
+    p.bgBottom = Gdiplus::Color(254, 13, 12, 10);
+    p.winBorder = Gdiplus::Color(225, 202, 138, 4);
+    p.headerBg = Gdiplus::Color(215, 34, 31, 26);
+    p.divider = Gdiplus::Color(120, 234, 179, 8);
+    p.pillFill = Gdiplus::Color(225, 22, 20, 16);
+    p.pillStroke = Gdiplus::Color(185, 234, 179, 8);
+    p.brandText = Gdiplus::Color(255, 254, 249, 195);
+    p.brandLed = Gdiplus::Color(255, 250, 204, 21);
+    p.primary = Gdiplus::Color(255, 234, 179, 8);
+    p.tabActive = Gdiplus::Color(240, 68, 58, 34);
+    p.tabHover = Gdiplus::Color(205, 50, 44, 28);
+    p.tabIdle = Gdiplus::Color(150, 28, 25, 20);
+    p.tabBorderHover = Gdiplus::Color(225, 250, 204, 21);
+    p.tabBorderIdle = Gdiplus::Color(85, 202, 138, 4);
+    p.tabTextActive = Gdiplus::Color(255, 254, 252, 232);
+    p.tabTextHover = Gdiplus::Color(255, 254, 240, 138);
+    p.tabTextIdle = Gdiplus::Color(210, 198, 186, 158);
+    p.chromeFill = Gdiplus::Color(185, 30, 27, 22);
+    p.chromeFillHover = Gdiplus::Color(225, 62, 54, 34);
+    p.btnTop = Gdiplus::Color(255, 42, 38, 30);
+    p.btnBottom = Gdiplus::Color(255, 23, 21, 17);
+    p.btnBorder = Gdiplus::Color(140, 202, 138, 4);
+    p.btnHoverTop = Gdiplus::Color(255, 60, 53, 38);
+    p.btnHoverBottom = Gdiplus::Color(255, 34, 30, 22);
+    p.btnPressTop = Gdiplus::Color(255, 19, 17, 14);
+    p.btnPressBottom = Gdiplus::Color(255, 12, 11, 9);
+    p.bevel = Gdiplus::Color(115, 250, 204, 21);
+    p.emptyFill = Gdiplus::Color(110, 20, 18, 15);
+    p.emptyStroke = Gdiplus::Color(60, 202, 138, 4);
+    p.badgeFill = Gdiplus::Color(230, 28, 24, 14);
+    p.badgeStroke = Gdiplus::Color(210, 234, 179, 8);
+    p.badgeText = Gdiplus::Color(255, 254, 240, 138);
+    p.labelText = Gdiplus::Color(255, 254, 252, 232);
+    p.subLabelText = Gdiplus::Color(220, 208, 195, 162);
+    p.mutedText = Gdiplus::Color(220, 208, 195, 162);
+    p.footerBg = Gdiplus::Color(210, 22, 20, 16);
+    p.ghostTop = Gdiplus::Color(230, 66, 58, 40);
+    p.ghostBottom = Gdiplus::Color(230, 32, 28, 20);
+    p.radius = 9.0f;
+    p.winBorderW = 1.4f;
+    return p;
+}
+
+// Pearl Light: tema claro minimalista estilo cristal blanco / aluminio anodizado con alto contraste.
+ThemePalette MakePearl() {
+    ThemePalette p;
+    p.bgTop = Gdiplus::Color(252, 248, 250, 252);
+    p.bgBottom = Gdiplus::Color(252, 226, 232, 240);
+    p.winBorder = Gdiplus::Color(235, 148, 163, 184);
+    p.headerBg = Gdiplus::Color(230, 255, 255, 255);
+    p.divider = Gdiplus::Color(150, 203, 213, 225);
+    p.pillFill = Gdiplus::Color(235, 241, 245, 249);
+    p.pillStroke = Gdiplus::Color(190, 148, 163, 184);
+    p.brandText = Gdiplus::Color(255, 15, 23, 42);
+    p.brandLed = Gdiplus::Color(255, 16, 185, 129);
+    p.primary = Gdiplus::Color(255, 37, 99, 235);
+    p.tabActive = Gdiplus::Color(255, 219, 234, 254);
+    p.tabHover = Gdiplus::Color(240, 239, 246, 255);
+    p.tabIdle = Gdiplus::Color(190, 241, 245, 249);
+    p.tabBorderHover = Gdiplus::Color(220, 59, 130, 246);
+    p.tabBorderIdle = Gdiplus::Color(150, 203, 213, 225);
+    p.tabTextActive = Gdiplus::Color(255, 30, 58, 138);
+    p.tabTextHover = Gdiplus::Color(255, 15, 23, 42);
+    p.tabTextIdle = Gdiplus::Color(235, 71, 85, 105);
+    p.chromeFill = Gdiplus::Color(210, 241, 245, 249);
+    p.chromeFillHover = Gdiplus::Color(245, 226, 232, 240);
+    p.btnTop = Gdiplus::Color(255, 255, 255, 255);
+    p.btnBottom = Gdiplus::Color(255, 241, 245, 249);
+    p.btnBorder = Gdiplus::Color(210, 180, 192, 208);
+    p.btnHoverTop = Gdiplus::Color(255, 239, 246, 255);
+    p.btnHoverBottom = Gdiplus::Color(255, 219, 234, 254);
+    p.btnPressTop = Gdiplus::Color(255, 226, 232, 240);
+    p.btnPressBottom = Gdiplus::Color(255, 203, 213, 225);
+    p.bevel = Gdiplus::Color(220, 255, 255, 255);
+    p.emptyFill = Gdiplus::Color(150, 226, 232, 240);
+    p.emptyStroke = Gdiplus::Color(140, 180, 192, 208);
+    p.badgeFill = Gdiplus::Color(230, 30, 41, 59);
+    p.badgeStroke = Gdiplus::Color(180, 15, 23, 42);
+    p.badgeText = Gdiplus::Color(255, 248, 250, 252);
+    p.labelText = Gdiplus::Color(255, 15, 23, 42);
+    p.subLabelText = Gdiplus::Color(235, 71, 85, 105);
+    p.mutedText = Gdiplus::Color(235, 71, 85, 105);
+    p.footerBg = Gdiplus::Color(230, 241, 245, 249);
+    p.ghostTop = Gdiplus::Color(240, 255, 255, 255);
+    p.ghostBottom = Gdiplus::Color(240, 226, 232, 240);
+    p.radius = 13.0f;
+    p.winBorderW = 1.2f;
+    p.isLight = true;
+    return p;
+}
+
 const ThemePalette& GetTheme(const std::string& name) {
     static const ThemePalette obsidian = MakeObsidian();
     static const ThemePalette cyber = MakeCyber();
     static const ThemePalette titanium = MakeTitanium();
+    static const ThemePalette nord = MakeNord();
+    static const ThemePalette emerald = MakeEmerald();
+    static const ThemePalette crimson = MakeCrimson();
+    static const ThemePalette sunset = MakeSunset();
+    static const ThemePalette amethyst = MakeAmethyst();
+    static const ThemePalette gold = MakeGold();
+    static const ThemePalette pearl = MakePearl();
     if (name == "cyber") return cyber;
     if (name == "titanium") return titanium;
+    if (name == "nord") return nord;
+    if (name == "emerald") return emerald;
+    if (name == "crimson") return crimson;
+    if (name == "sunset") return sunset;
+    if (name == "amethyst") return amethyst;
+    if (name == "gold") return gold;
+    if (name == "pearl") return pearl;
     return obsidian;
 }
 
@@ -328,6 +673,77 @@ int GridWidth(const WindowConfig& cfg) {
     return (GridEngine::kPadding * 2) + (cfg.columns * cfg.buttonSize) + ((cfg.columns - 1) * cfg.spacing);
 }
 
+void BuildRoundedRectPath(Gdiplus::GraphicsPath& path, Gdiplus::RectF rect, float radius) {
+    float r = std::max(0.5f, std::min(radius, std::min(rect.Width, rect.Height) * 0.5f));
+    float d = r * 2.0f;
+    path.AddArc(rect.X, rect.Y, d, d, 180.0f, 90.0f);
+    path.AddArc(rect.X + rect.Width - d, rect.Y, d, d, 270.0f, 90.0f);
+    path.AddArc(rect.X + rect.Width - d, rect.Y + rect.Height - d, d, d, 0.0f, 90.0f);
+    path.AddArc(rect.X, rect.Y + rect.Height - d, d, d, 90.0f, 90.0f);
+    path.CloseFigure();
+}
+
+// Calcula el rectángulo del ícono en proporción directa al botón (iconScale: 25..100 %).
+// Al 100 % ocupa el 92 % del botón (casi su totalidad, dejando un margen mínimo de 4 % por lado)
+// sin alterar el tamaño del botón.
+Gdiplus::RectF ComputeIconRect(const Gdiplus::RectF& btnRect, int iconScale, bool hasLabel, bool hasSubLabel) {
+    const float side = std::min(btnRect.Width, btnRect.Height);
+    const float pct = std::clamp(iconScale, 25, 100) / 100.0f;
+    const float iconSize = side * (pct * 0.92f);
+    const float iconX = btnRect.X + (btnRect.Width - iconSize) * 0.5f;
+    const float centerY = btnRect.Y + (btnRect.Height - iconSize) * 0.5f;
+
+    float iconY = centerY;
+    if (hasLabel || hasSubLabel) {
+        const float iconAreaHeight = btnRect.Height * (hasSubLabel ? 0.54f : 0.60f);
+        const float topY = btnRect.Y + (iconAreaHeight - iconSize) * 0.55f + 4.0f;
+        const float minY = btnRect.Y + btnRect.Height * 0.04f;
+        iconY = std::clamp(topY, minY, centerY);
+    }
+    return Gdiplus::RectF(iconX, iconY, iconSize, iconSize);
+}
+
+// Dibuja un ícono vectorial nítido de chincheta (vertical y relleno si está fijado, inclinado si está libre)
+void DrawPinIcon(Gdiplus::Graphics& g, const Gdiplus::RectF& rect, Gdiplus::Color color, bool pinned) {
+    Gdiplus::GraphicsState state = g.Save();
+    const float cx = rect.X + rect.Width * 0.5f;
+    const float cy = rect.Y + rect.Height * 0.5f;
+    g.TranslateTransform(cx, cy);
+    if (!pinned) {
+        g.RotateTransform(40.0f);
+    }
+
+    Gdiplus::SolidBrush fill(color);
+    Gdiplus::Pen pen(color, 1.4f);
+    pen.SetStartCap(Gdiplus::LineCapRound);
+    pen.SetEndCap(Gdiplus::LineCapRound);
+    pen.SetLineJoin(Gdiplus::LineJoinRound);
+
+    // Cabeza superior
+    g.DrawLine(&pen, -3.0f, -5.0f, 3.0f, -5.0f);
+
+    // Cuerpo de la chincheta
+    Gdiplus::PointF body[4] = {
+        { -2.0f, -4.6f },
+        {  2.0f, -4.6f },
+        {  2.6f,  0.4f },
+        { -2.6f,  0.4f }
+    };
+    if (pinned) {
+        g.FillPolygon(&fill, body, 4);
+    } else {
+        g.DrawPolygon(&pen, body, 4);
+    }
+
+    // Reborde inferior de la cabeza
+    g.DrawLine(&pen, -4.0f, 0.6f, 4.0f, 0.6f);
+
+    // Aguja
+    g.DrawLine(&pen, 0.0f, 0.8f, 0.0f, 5.4f);
+
+    g.Restore(state);
+}
+
 } // namespace
 
 // ==========================================
@@ -470,13 +886,7 @@ bool GridEngine::IsInHeaderDraggableArea(const AppConfig& config, int windowWidt
 void GridEngine::DrawRoundedRect(Gdiplus::Graphics& g, Gdiplus::RectF rect, float radius,
                                  const Gdiplus::Brush* fill, const Gdiplus::Pen* stroke) {
     Gdiplus::GraphicsPath path;
-    float d = radius * 2.0f;
-
-    path.AddArc(rect.X, rect.Y, d, d, 180.0f, 90.0f);
-    path.AddArc(rect.X + rect.Width - d, rect.Y, d, d, 270.0f, 90.0f);
-    path.AddArc(rect.X + rect.Width - d, rect.Y + rect.Height - d, d, d, 0.0f, 90.0f);
-    path.AddArc(rect.X, rect.Y + rect.Height - d, d, d, 90.0f, 90.0f);
-    path.CloseFigure();
+    BuildRoundedRectPath(path, rect, radius);
 
     if (fill) g.FillPath(fill, &path);
     if (stroke) g.DrawPath(stroke, &path);
@@ -789,12 +1199,15 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
     Gdiplus::RectF rPin(static_cast<float>(pinR.left), static_cast<float>(pinR.top),
                         static_cast<float>(pinR.right - pinR.left), static_cast<float>(pinR.bottom - pinR.top));
     Gdiplus::SolidBrush pinFill(ctx.hoveredPin ? th.chromeFillHover : th.chromeFill);
-    Gdiplus::Pen pinStroke(th.tabBorderIdle, 1.0f);
+    Gdiplus::Color pinActiveColor = th.isLight ? Gdiplus::Color(255, 217, 119, 6) : Gdiplus::Color(255, 245, 158, 11);
+    Gdiplus::Color pinBorderColor = ctx.isPinned ? Gdiplus::Color(180, pinActiveColor.GetR(), pinActiveColor.GetG(), pinActiveColor.GetB())
+                                                 : th.tabBorderIdle;
+    Gdiplus::Pen pinStroke(pinBorderColor, 1.0f);
     DrawRoundedRect(g, rPin, 5.0f, &pinFill, &pinStroke);
 
-    Gdiplus::Color pinIconColor = ctx.isPinned ? Gdiplus::Color(255, 245, 158, 11) : th.tabTextIdle;
-    Gdiplus::SolidBrush pinIconBrush(pinIconColor);
-    g.DrawString(L"📌", -1, &smallFont, rPin, &centerFormat, &pinIconBrush);
+    Gdiplus::Color pinIconColor = ctx.isPinned ? pinActiveColor
+                                               : (ctx.hoveredPin ? th.tabTextHover : th.tabTextIdle);
+    DrawPinIcon(g, rPin, pinIconColor, ctx.isPinned);
 
     // 2.5 Botón Cerrar (✕)
     RECT closeR = GetCloseButtonRect(static_cast<int>(w));
@@ -859,14 +1272,14 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
                 offsetY = 1.5f; // Presión física
                 break;
             case ButtonState::Executing:
-                colTop = Gdiplus::Color(255, 24, 52, 42);
-                colBottom = Gdiplus::Color(255, 14, 34, 26);
-                borderColor = Gdiplus::Color(255, 52, 211, 153); // Emerald Glow ring
+                colTop = th.isLight ? Gdiplus::Color(255, 209, 250, 229) : Gdiplus::Color(255, 24, 52, 42);
+                colBottom = th.isLight ? Gdiplus::Color(255, 167, 243, 208) : Gdiplus::Color(255, 14, 34, 26);
+                borderColor = th.isLight ? Gdiplus::Color(255, 16, 185, 129) : Gdiplus::Color(255, 52, 211, 153);
                 borderWidth = 2.4f;
                 break;
             case ButtonState::Error:
-                colTop = Gdiplus::Color(255, 58, 26, 32);
-                colBottom = Gdiplus::Color(255, 34, 16, 20);
+                colTop = th.isLight ? Gdiplus::Color(255, 255, 228, 230) : Gdiplus::Color(255, 58, 26, 32);
+                colBottom = th.isLight ? Gdiplus::Color(255, 254, 205, 211) : Gdiplus::Color(255, 34, 16, 20);
                 borderColor = Gdiplus::Color(255, 244, 63, 94); // Coral Red
                 borderWidth = 2.4f;
                 break;
@@ -884,9 +1297,10 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
                     borderWidth = 1.6f;
                 }
             } else {
-                auto dim = [](const Gdiplus::Color& c) {
-                    return Gdiplus::Color(c.GetA(), static_cast<BYTE>(c.GetR() * 0.72f),
-                                          static_cast<BYTE>(c.GetG() * 0.72f), static_cast<BYTE>(c.GetB() * 0.72f));
+                const float factor = th.isLight ? 0.93f : 0.72f;
+                auto dim = [factor](const Gdiplus::Color& c) {
+                    return Gdiplus::Color(c.GetA(), static_cast<BYTE>(c.GetR() * factor),
+                                          static_cast<BYTE>(c.GetG() * factor), static_cast<BYTE>(c.GetB() * factor));
                 };
                 colTop = dim(colTop);
                 colBottom = dim(colBottom);
@@ -955,7 +1369,76 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             DrawRoundedRect(g, shiftedRect, th.radius, &shimmerBrush, nullptr);
         }
 
-        // 3.1 Badge en esquina superior derecha
+        // 3.1 Icono (escalado según config.window.iconScale y recortado al interior del botón)
+        const float iconAreaHeight = shiftedRect.Height * (btn.subLabel.empty() ? 0.60f : 0.54f);
+        const Gdiplus::RectF iconRect = ComputeIconRect(shiftedRect, config.window.iconScale,
+                                                        !btn.label.empty(), !btn.subLabel.empty());
+        const float iconSize = iconRect.Width;
+
+        // Comprobar si el icono especificado es un Emoji directo (longitud <= 4 y sin barras/puntos)
+        bool isEmoji = false;
+        if (!btn.iconPath.empty() && btn.iconPath.length() <= 4) {
+            if (btn.iconPath.find(L'.') == std::wstring::npos &&
+                btn.iconPath.find(L'\\') == std::wstring::npos &&
+                btn.iconPath.find(L'/') == std::wstring::npos) {
+                isEmoji = true;
+            }
+        }
+
+        {
+            Gdiplus::GraphicsState savedState = g.Save();
+            Gdiplus::RectF clipRect = shiftedRect;
+            clipRect.Inflate(-1.5f, -1.5f);
+            Gdiplus::GraphicsPath clipPath;
+            BuildRoundedRectPath(clipPath, clipRect, std::max(1.0f, th.radius - 1.5f));
+            g.SetClip(&clipPath, Gdiplus::CombineModeIntersect);
+
+            if (isEmoji) {
+                Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
+                Gdiplus::Font emojiFont(&emojiFamily, iconSize * 0.60f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+                Gdiplus::SolidBrush emojiBrush(th.labelText);
+                g.DrawString(btn.iconPath.c_str(), -1, &emojiFont, iconRect, &centerFormat, &emojiBrush);
+            } else {
+                std::wstring resolvedIcon = utils::ResolvePath(baseDir, btn.iconPath);
+                Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
+
+                // Si no se encuentra icono por ruta y la accion es exec, intentar extraer icono del ejecutable
+                // (en conmutadores se usa el ejecutable de onAction)
+                const ButtonAction& iconAction = isToggle ? btn.toggleAction.onAction
+                                               : ((btn.action.type == ActionType::Multi && !btn.steps.empty()) ? btn.steps[0].action : btn.action);
+                if (!bmp && iconAction.type == ActionType::Exec && !iconAction.path.empty()) {
+                    std::wstring exeResolved = utils::ResolvePath(baseDir, iconAction.path);
+                    bmp = iconCache.GetIcon(exeResolved);
+                }
+
+                if (bmp) {
+                    g.DrawImage(bmp, iconRect);
+                } else {
+                    DrawFallbackGlyph(g, btn.action.type, iconRect, accent);
+                }
+            }
+            g.Restore(savedState);
+        }
+
+        // 3.2 Etiquetas de texto (encima del icono para mantener legibilidad)
+        if (!btn.subLabel.empty()) {
+            // Título
+            Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight, shiftedRect.Width - 8.0f, 15.0f);
+            Gdiplus::SolidBrush textBrush(th.labelText);
+            g.DrawString(btn.label.c_str(), -1, &headerFont, labelRect, &centerFormat, &textBrush);
+
+            // Sub-título
+            Gdiplus::RectF subRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 14.0f, shiftedRect.Width - 8.0f, 13.0f);
+            Gdiplus::SolidBrush subBrush(th.subLabelText);
+            g.DrawString(btn.subLabel.c_str(), -1, &smallFont, subRect, &centerFormat, &subBrush);
+        } else if (!btn.label.empty()) {
+            // Solo etiqueta principal centrada
+            Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 2.0f, shiftedRect.Width - 8.0f, shiftedRect.Height - iconAreaHeight - 6.0f);
+            Gdiplus::SolidBrush textBrush(th.labelText);
+            g.DrawString(btn.label.c_str(), -1, &regularFont, labelRect, &centerFormat, &textBrush);
+        }
+
+        // 3.3 Badge en esquina superior derecha y LED indicador (siempre por encima del icono)
         // M-03: si el hotkey no pudo registrarse se muestra un badge de aviso "⚠"
         // M-05: los conmutadores muestran automáticamente ON / OFF
         // M-21: estado real del audio
@@ -970,23 +1453,6 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         } else if (isAudio && !audioMicCmd && ctx.audioKnown) {
             audioBadge = (audioMuteCmd && ctx.audioMuted) ? std::wstring(L"MUTE") : std::to_wstring(ctx.audioVolume) + L"%";
             if (audioMuteCmd) { audioLed = true; audioLedOn = !ctx.audioMuted; }
-        }
-
-        std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
-                              : (isAudio && btn.badge.empty() && !audioBadge.empty()) ? audioBadge // M-21
-                              : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF")
-                              : ((btn.badge.empty() && btn.action.type == ActionType::Multi)
-                                    ? L"×" + std::to_wstring(btn.steps.size())                   // M-16
-                                    : ((btn.badge.empty() && btn.confirm) ? std::wstring(L"⚠") : btn.badge))); // M-23
-        if (!badgeStr.empty()) {
-            float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
-            Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
-            Gdiplus::SolidBrush badgeFill(btn.hotkeyFailed ? Gdiplus::Color(220, 120, 70, 10) : th.badgeFill);
-            Gdiplus::Pen badgeStroke(btn.hotkeyFailed ? Gdiplus::Color(255, 245, 158, 11) : th.badgeStroke, 0.8f);
-            DrawRoundedRect(g, badgeRect, std::min(4.0f, th.radius), &badgeFill, &badgeStroke);
-
-            Gdiplus::SolidBrush badgeText(btn.hotkeyFailed ? Gdiplus::Color(255, 255, 240, 210) : th.badgeText);
-            g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
         }
 
         // M-05: LED indicador en la esquina inferior izquierda (M-21: también silencio de audio)
@@ -1007,67 +1473,21 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             }
         }
 
-        // 3.2 Icono (en el centro superior)
-        float iconAreaHeight = shiftedRect.Height * (btn.subLabel.empty() ? 0.60f : 0.54f);
-        float iconSize = std::min(shiftedRect.Width * 0.42f, iconAreaHeight * 0.76f);
-        Gdiplus::RectF iconRect(
-            shiftedRect.X + (shiftedRect.Width - iconSize) * 0.5f,
-            shiftedRect.Y + (iconAreaHeight - iconSize) * 0.55f + 4.0f,
-            iconSize,
-            iconSize
-        );
+        std::wstring badgeStr = btn.hotkeyFailed ? std::wstring(L"⚠ HK")
+                              : (isAudio && btn.badge.empty() && !audioBadge.empty()) ? audioBadge // M-21
+                              : (isToggle ? std::wstring(btn.toggleState ? L"ON" : L"OFF")
+                              : ((btn.badge.empty() && btn.action.type == ActionType::Multi)
+                                    ? L"×" + std::to_wstring(btn.steps.size())                   // M-16
+                                    : ((btn.badge.empty() && btn.confirm) ? std::wstring(L"⚠") : btn.badge))); // M-23
+        if (!badgeStr.empty()) {
+            float badgeW = std::min(45.0f, static_cast<float>(badgeStr.length() * 7 + 10));
+            Gdiplus::RectF badgeRect(shiftedRect.X + shiftedRect.Width - badgeW - 6.0f, shiftedRect.Y + 6.0f, badgeW, 14.0f);
+            Gdiplus::SolidBrush badgeFill(btn.hotkeyFailed ? Gdiplus::Color(220, 120, 70, 10) : th.badgeFill);
+            Gdiplus::Pen badgeStroke(btn.hotkeyFailed ? Gdiplus::Color(255, 245, 158, 11) : th.badgeStroke, 0.8f);
+            DrawRoundedRect(g, badgeRect, std::min(4.0f, th.radius), &badgeFill, &badgeStroke);
 
-        // Comprobar si el icono especificado es un Emoji directo (longitud <= 4 y sin barras/puntos)
-        bool isEmoji = false;
-        if (!btn.iconPath.empty() && btn.iconPath.length() <= 4) {
-            if (btn.iconPath.find(L'.') == std::wstring::npos &&
-                btn.iconPath.find(L'\\') == std::wstring::npos &&
-                btn.iconPath.find(L'/') == std::wstring::npos) {
-                isEmoji = true;
-            }
-        }
-
-        if (isEmoji) {
-            Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
-            Gdiplus::Font emojiFont(&emojiFamily, iconSize * 0.58f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::SolidBrush emojiBrush(Gdiplus::Color(255, 255, 255, 255));
-            g.DrawString(btn.iconPath.c_str(), -1, &emojiFont, iconRect, &centerFormat, &emojiBrush);
-        } else {
-            std::wstring resolvedIcon = utils::ResolvePath(baseDir, btn.iconPath);
-            Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
-
-            // Si no se encuentra icono por ruta y la accion es exec, intentar extraer icono del ejecutable
-            // (en conmutadores se usa el ejecutable de onAction)
-            const ButtonAction& iconAction = isToggle ? btn.toggleAction.onAction
-                                           : ((btn.action.type == ActionType::Multi && !btn.steps.empty()) ? btn.steps[0].action : btn.action);
-            if (!bmp && iconAction.type == ActionType::Exec && !iconAction.path.empty()) {
-                std::wstring exeResolved = utils::ResolvePath(baseDir, iconAction.path);
-                bmp = iconCache.GetIcon(exeResolved);
-            }
-
-            if (bmp) {
-                g.DrawImage(bmp, iconRect);
-            } else {
-                DrawFallbackGlyph(g, btn.action.type, iconRect, accent);
-            }
-        }
-
-        // 3.3 Etiquetas de texto
-        if (!btn.subLabel.empty()) {
-            // Título
-            Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight, shiftedRect.Width - 8.0f, 15.0f);
-            Gdiplus::SolidBrush textBrush(th.labelText);
-            g.DrawString(btn.label.c_str(), -1, &headerFont, labelRect, &centerFormat, &textBrush);
-
-            // Sub-título
-            Gdiplus::RectF subRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 14.0f, shiftedRect.Width - 8.0f, 13.0f);
-            Gdiplus::SolidBrush subBrush(th.subLabelText);
-            g.DrawString(btn.subLabel.c_str(), -1, &smallFont, subRect, &centerFormat, &subBrush);
-        } else {
-            // Solo etiqueta principal centrada
-            Gdiplus::RectF labelRect(shiftedRect.X + 4.0f, shiftedRect.Y + iconAreaHeight + 2.0f, shiftedRect.Width - 8.0f, shiftedRect.Height - iconAreaHeight - 6.0f);
-            Gdiplus::SolidBrush textBrush(th.labelText);
-            g.DrawString(btn.label.c_str(), -1, &regularFont, labelRect, &centerFormat, &textBrush);
+            Gdiplus::SolidBrush badgeText(btn.hotkeyFailed ? Gdiplus::Color(255, 255, 240, 210) : th.badgeText);
+            g.DrawString(badgeStr.c_str(), -1, &badgeFont, badgeRect, &centerFormat, &badgeText);
         }
     }
 
@@ -1107,25 +1527,11 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
         // Bisel superior de tecla
         DrawTopBevel(g, ghostRect, th.radius, th.bevel);
 
-        // Badge en botón fantasma
-        if (!dragBtn.badge.empty()) {
-            float bW = std::min(45.0f, static_cast<float>(dragBtn.badge.length() * 7 + 10));
-            Gdiplus::RectF bRect(ghostRect.X + ghostRect.Width - bW - 6.0f, ghostRect.Y + 6.0f, bW, 14.0f);
-            Gdiplus::SolidBrush bFill(th.badgeFill);
-            Gdiplus::Pen bStroke(th.badgeStroke, 0.8f);
-            DrawRoundedRect(g, bRect, 4.0f, &bFill, &bStroke);
-            Gdiplus::SolidBrush bText(th.badgeText);
-            g.DrawString(dragBtn.badge.c_str(), -1, &badgeFont, bRect, &centerFormat, &bText);
-        }
-
-        // Icono en botón fantasma
-        float gIconArea = ghostRect.Height * (dragBtn.subLabel.empty() ? 0.60f : 0.54f);
-        float gIconSize = std::min(ghostRect.Width * 0.42f, gIconArea * 0.76f);
-        Gdiplus::RectF gIconRect(
-            ghostRect.X + (ghostRect.Width - gIconSize) * 0.5f,
-            ghostRect.Y + (gIconArea - gIconSize) * 0.55f + 4.0f,
-            gIconSize, gIconSize
-        );
+        // Icono en botón fantasma (escalado y recortado al interior del botón)
+        const float gIconArea = ghostRect.Height * (dragBtn.subLabel.empty() ? 0.60f : 0.54f);
+        const Gdiplus::RectF gIconRect = ComputeIconRect(ghostRect, config.window.iconScale,
+                                                         !dragBtn.label.empty(), !dragBtn.subLabel.empty());
+        const float gIconSize = gIconRect.Width;
 
         bool isEmoji = false;
         if (!dragBtn.iconPath.empty() && dragBtn.iconPath.length() <= 4) {
@@ -1136,23 +1542,33 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             }
         }
 
-        if (isEmoji) {
-            Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
-            Gdiplus::Font emojiFont(&emojiFamily, gIconSize * 0.58f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-            Gdiplus::SolidBrush emojiBrush(Gdiplus::Color(255, 255, 255, 255));
-            g.DrawString(dragBtn.iconPath.c_str(), -1, &emojiFont, gIconRect, &centerFormat, &emojiBrush);
-        } else {
-            std::wstring resolvedIcon = utils::ResolvePath(baseDir, dragBtn.iconPath);
-            Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
-            if (!bmp && dragBtn.action.type == ActionType::Exec && !dragBtn.action.path.empty()) {
-                std::wstring exeResolved = utils::ResolvePath(baseDir, dragBtn.action.path);
-                bmp = iconCache.GetIcon(exeResolved);
-            }
-            if (bmp) {
-                g.DrawImage(bmp, gIconRect);
+        {
+            Gdiplus::GraphicsState savedState = g.Save();
+            Gdiplus::RectF clipRect = ghostRect;
+            clipRect.Inflate(-1.5f, -1.5f);
+            Gdiplus::GraphicsPath clipPath;
+            BuildRoundedRectPath(clipPath, clipRect, std::max(1.0f, th.radius - 1.5f));
+            g.SetClip(&clipPath, Gdiplus::CombineModeIntersect);
+
+            if (isEmoji) {
+                Gdiplus::FontFamily emojiFamily(L"Segoe UI Emoji");
+                Gdiplus::Font emojiFont(&emojiFamily, gIconSize * 0.60f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+                Gdiplus::SolidBrush emojiBrush(th.labelText);
+                g.DrawString(dragBtn.iconPath.c_str(), -1, &emojiFont, gIconRect, &centerFormat, &emojiBrush);
             } else {
-                DrawFallbackGlyph(g, dragBtn.action.type, gIconRect, ghostAccent);
+                std::wstring resolvedIcon = utils::ResolvePath(baseDir, dragBtn.iconPath);
+                Gdiplus::Bitmap* bmp = iconCache.GetIcon(resolvedIcon);
+                if (!bmp && dragBtn.action.type == ActionType::Exec && !dragBtn.action.path.empty()) {
+                    std::wstring exeResolved = utils::ResolvePath(baseDir, dragBtn.action.path);
+                    bmp = iconCache.GetIcon(exeResolved);
+                }
+                if (bmp) {
+                    g.DrawImage(bmp, gIconRect);
+                } else {
+                    DrawFallbackGlyph(g, dragBtn.action.type, gIconRect, ghostAccent);
+                }
             }
+            g.Restore(savedState);
         }
 
         // Texto en botón fantasma
@@ -1164,10 +1580,21 @@ void GridEngine::Render(HDC hdc, const RECT& clientRect, const AppConfig& config
             Gdiplus::RectF gSubRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 14.0f, ghostRect.Width - 8.0f, 13.0f);
             Gdiplus::SolidBrush gSubBrush(th.subLabelText);
             g.DrawString(dragBtn.subLabel.c_str(), -1, &smallFont, gSubRect, &centerFormat, &gSubBrush);
-        } else {
+        } else if (!dragBtn.label.empty()) {
             Gdiplus::RectF gLabelRect(ghostRect.X + 4.0f, ghostRect.Y + gIconArea + 2.0f, ghostRect.Width - 8.0f, ghostRect.Height - gIconArea - 6.0f);
             Gdiplus::SolidBrush gTextBrush(th.labelText);
             g.DrawString(dragBtn.label.c_str(), -1, &regularFont, gLabelRect, &centerFormat, &gTextBrush);
+        }
+
+        // Badge en botón fantasma (siempre por encima del icono)
+        if (!dragBtn.badge.empty()) {
+            float bW = std::min(45.0f, static_cast<float>(dragBtn.badge.length() * 7 + 10));
+            Gdiplus::RectF bRect(ghostRect.X + ghostRect.Width - bW - 6.0f, ghostRect.Y + 6.0f, bW, 14.0f);
+            Gdiplus::SolidBrush bFill(th.badgeFill);
+            Gdiplus::Pen bStroke(th.badgeStroke, 0.8f);
+            DrawRoundedRect(g, bRect, 4.0f, &bFill, &bStroke);
+            Gdiplus::SolidBrush bText(th.badgeText);
+            g.DrawString(dragBtn.badge.c_str(), -1, &badgeFont, bRect, &centerFormat, &bText);
         }
     }
 

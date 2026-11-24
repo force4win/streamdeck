@@ -211,6 +211,7 @@ bool ConfigLoader::LoadFromFile(const std::wstring& filePath, const std::wstring
         cfg.window.columns = std::clamp(w.value("columns", 4), 1, 16);
         cfg.window.rows = std::clamp(w.value("rows", 3), 1, 12);
         cfg.window.buttonSize = std::clamp(w.value("buttonSize", 96), 48, 256);
+        cfg.window.iconScale = std::clamp(w.value("iconScale", 45), 25, 100);
         cfg.window.spacing = std::clamp(w.value("spacing", 8), 0, 48);
         cfg.window.opacity = std::clamp(w.value("opacity", 0.95), 0.2, 1.0);
         cfg.window.theme = w.value("theme", "obsidian");

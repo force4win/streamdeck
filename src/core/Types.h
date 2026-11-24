@@ -87,14 +87,35 @@ struct Profile {
     std::vector<ButtonItem> buttons;
 };
 
+struct ThemeInfo {
+    const char* id;
+    const wchar_t* displayName;
+    bool isLight = false;
+};
+
+inline constexpr ThemeInfo kThemes[] = {
+    { "obsidian", L"Obsidian Mica (Oscuro Elegante)",   false },
+    { "cyber",    L"Cyber Neon (Cian y Magenta)",       false },
+    { "titanium", L"Titanium Dark (Gris Metálico)",     false },
+    { "nord",     L"Arctic Nord (Azul Escandinavo)",    false },
+    { "emerald",  L"Matrix Emerald (Verde Terminal)",   false },
+    { "crimson",  L"Crimson Gaming (Negro y Rubí)",     false },
+    { "sunset",   L"Synthwave Sunset (Violeta y Ámbar)",false },
+    { "amethyst", L"Royal Amethyst (Púrpura Cristal)",  false },
+    { "gold",     L"Carbon Gold (Negro y Oro)",         false },
+    { "pearl",    L"Pearl Light (Claro Minimalista)",   true  }
+};
+inline constexpr int kThemeCount = static_cast<int>(sizeof(kThemes) / sizeof(kThemes[0]));
+
 struct WindowConfig {
     bool alwaysOnTop = true;
     int columns = 4;
     int rows = 3;
     int buttonSize = 96;
+    int iconScale = 45;          // % del tamaño del ícono relativo al botón (25 - 100), independiente de buttonSize
     int spacing = 8;
     double opacity = 0.95;
-    std::string theme = "obsidian"; // "obsidian", "cyber", "titanium"
+    std::string theme = "obsidian"; // ID en kThemes ("obsidian", "cyber", "titanium", "nord", ...)
     bool showSystemStats = true;
     bool minimizeToTray = false; // M-04: ✕ / Alt+F4 ocultan en la bandeja en vez de cerrar
     bool autoStart = false;      // M-07: registrar en HKCU\...\Run al iniciar Windows

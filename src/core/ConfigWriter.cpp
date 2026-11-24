@@ -135,6 +135,7 @@ json BuildJsonConfig(const AppConfig& config) {
     jw["columns"] = config.window.columns;
     jw["rows"] = config.window.rows;
     jw["buttonSize"] = config.window.buttonSize;
+    jw["iconScale"] = config.window.iconScale;
     jw["spacing"] = config.window.spacing;
     jw["opacity"] = config.window.opacity;
     jw["theme"] = config.window.theme;

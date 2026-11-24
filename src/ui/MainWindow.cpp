@@ -462,8 +462,8 @@ void MainWindow::UpdateBackdropEffect() {
     BYTE alpha = static_cast<BYTE>(std::clamp(m_config.window.opacity, 0.2, 1.0) * 255.0);
     SetLayeredWindowAttributes(m_hwnd, 0, alpha, LWA_ALPHA);
 
-    // Windows 11 Immersive Dark Mode (20)
-    BOOL darkMode = TRUE;
+    // Windows 11 Immersive Dark Mode (20): adaptado según si el tema es claro u oscuro
+    BOOL darkMode = (m_config.window.theme != "pearl") ? TRUE : FALSE;
     DwmSetWindowAttribute(m_hwnd, 20, &darkMode, sizeof(darkMode));
 
     // Windows 11 Rounded Corners (33) -> DWMWCP_ROUND (2)
@@ -1429,6 +1429,16 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
         AppendMenuW(profileSubMenu, flags, 3000 + static_cast<WORD>(i), itemText.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(profileSubMenu), L"Cambiar Perfil");
+
+    // Submenú rápido de temas visuales
+    HMENU themeSubMenu = CreatePopupMenu();
+    for (int t = 0; t < kThemeCount; ++t) {
+        bool isCurrent = (m_config.window.theme == kThemes[t].id) ||
+                         (t == 0 && m_config.window.theme.empty());
+        UINT flags = MF_STRING | (isCurrent ? MF_CHECKED : MF_UNCHECKED);
+        AppendMenuW(themeSubMenu, flags, 3500 + static_cast<WORD>(t), kThemes[t].displayName);
+    }
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(themeSubMenu), L"Tema Visual");
     // M-28: intercambiar filas y columnas (p. ej. 4×2 → 2×4); 1 columna = modo vertical compacto
     {
         const bool canRotate = m_config.window.columns <= 12 && m_config.window.rows <= 16 &&
@@ -1465,6 +1475,10 @@ void MainWindow::OnRButtonUp(POINT screenPt) {
 void MainWindow::OnCommand(WORD cmdId) {
     if (cmdId >= 3000 && cmdId < 3000 + m_config.profiles.size()) {
         SelectProfile(cmdId - 3000);
+        return;
+    }
+    if (cmdId >= 3500 && cmdId < 3500 + kThemeCount) {
+        SelectTheme(cmdId - 3500);
         return;
     }
 
@@ -1549,6 +1563,25 @@ void MainWindow::ShowProfileMenu() {
     SetForegroundWindow(m_hwnd);
     TrackPopupMenu(menu, TPM_CENTERALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x, pt.y, 0, m_hwnd, nullptr);
     DestroyMenu(menu);
+}
+
+void MainWindow::SelectTheme(int themeIndex) {
+    if (themeIndex < 0 || themeIndex >= kThemeCount) return;
+    std::string prevTheme = m_config.window.theme;
+    m_config.window.theme = kThemes[themeIndex].id;
+    if (m_config.window.theme == prevTheme) return;
+
+    if (!ConfigWriter::WriteToFile(m_configPath, m_config)) {
+        m_config.window.theme = prevTheme;
+        m_statusMessage = L"Error al guardar config.json (ver log)";
+        InvalidateRect(m_hwnd, nullptr, FALSE);
+        return;
+    }
+    MarkConfigWritten();
+    UpdateBackdropEffect();
+    m_statusMessage = std::wstring(L"Tema: ") + kThemes[themeIndex].displayName;
+    Logger::Instance().Info("Tema visual cambiado a: " + m_config.window.theme);
+    InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
 void MainWindow::RotatePanel() {

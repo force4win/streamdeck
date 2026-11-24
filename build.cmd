@@ -43,6 +43,7 @@ if %ERRORLEVEL% equ 0 (
     for /f "delims=" %%I in ('where g++') do (
         echo [OK] MinGW G++ detectado: %%I
         set CMAKE_GEN=-G "MinGW Makefiles"
+        set "CMAKE_GEN_NAME=MinGW Makefiles"
         goto :GCC_DONE
     )
 ) else (
@@ -65,6 +66,40 @@ if "%DO_CLEAN%"=="1" (
         echo [INFO] Limpiando carpeta build previa...
         rmdir /s /q build
     )
+)
+
+:: 4b. Detectar cache de CMake generada en otra ruta o con otra configuracion
+::     (evita el error "CMakeCache.txt ... is different than the directory")
+set "NEED_CLEAN=0"
+if exist "build\CMakeCache.txt" (
+    for /f "usebackq tokens=1,* delims==" %%K in (`findstr /b /c:"CMAKE_HOME_DIRECTORY:INTERNAL=" "build\CMakeCache.txt"`) do (
+        set "CACHE_SRC=%%L"
+        set "CACHE_SRC=!CACHE_SRC:/=\!"
+        if /i not "!CACHE_SRC!"=="!CD!" (
+            echo.
+            echo [AVISO] La cache de build pertenece a otra ruta:
+            echo         !CACHE_SRC!
+            set "NEED_CLEAN=1"
+        )
+    )
+    for /f "usebackq tokens=1,* delims==" %%K in (`findstr /b /c:"CMAKE_GENERATOR:INTERNAL=" "build\CMakeCache.txt"`) do (
+        if defined CMAKE_GEN_NAME if /i not "%%L"=="!CMAKE_GEN_NAME!" (
+            echo.
+            echo [AVISO] La cache de build usa otro generador: %%L
+            set "NEED_CLEAN=1"
+        )
+    )
+    for /f "usebackq tokens=1,* delims==" %%K in (`findstr /b /c:"CMAKE_CXX_COMPILER:FILEPATH=" "build\CMakeCache.txt"`) do (
+        if not exist "%%L" (
+            echo.
+            echo [AVISO] El compilador de la cache ya no existe: %%L
+            set "NEED_CLEAN=1"
+        )
+    )
+)
+if "%NEED_CLEAN%"=="1" (
+    echo [INFO] Eliminando la cache de build incompatible...
+    rmdir /s /q build
 )
 
 :: 5. Configurar proyecto con CMake

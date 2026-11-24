@@ -79,6 +79,47 @@ if ($Clean -and (Test-Path $BuildDir)) {
     Remove-Item -Recurse -Force $BuildDir
 }
 
+# 2b. Detectar cache de CMake generada en otra ruta o con otra configuracion
+$CacheFile = Join-Path $BuildDir "CMakeCache.txt"
+if (Test-Path $CacheFile) {
+    $cacheHome      = $null
+    $cacheGenerator = $null
+    $cacheCompiler  = $null
+
+    foreach ($line in Get-Content $CacheFile) {
+        if ($line -match '^CMAKE_HOME_DIRECTORY:INTERNAL=(.*)$') {
+            $cacheHome = $matches[1]
+        } elseif ($line -match '^CMAKE_GENERATOR:INTERNAL=(.*)$') {
+            $cacheGenerator = $matches[1]
+        } elseif ($line -match '^CMAKE_CXX_COMPILER:FILEPATH=(.*)$') {
+            $cacheCompiler = $matches[1]
+        }
+    }
+
+    $staleCache = $false
+    if ($cacheHome) {
+        $normalizedCacheHome = ($cacheHome -replace '/', '\').TrimEnd('\')
+        $normalizedRoot      = $ProjectRoot.TrimEnd('\')
+        if ($normalizedCacheHome -ne $normalizedRoot) {
+            Write-Host "`n[AVISO] La cache de build pertenece a otra ruta: $cacheHome" -ForegroundColor Yellow
+            $staleCache = $true
+        }
+    }
+    if ($generator -and $cacheGenerator -and ($cacheGenerator -ne $generator)) {
+        Write-Host "`n[AVISO] La cache de build usa otro generador: $cacheGenerator" -ForegroundColor Yellow
+        $staleCache = $true
+    }
+    if ($cacheCompiler -and -not (Test-Path -LiteralPath $cacheCompiler)) {
+        Write-Host "`n[AVISO] El compilador de la cache ya no existe: $cacheCompiler" -ForegroundColor Yellow
+        $staleCache = $true
+    }
+
+    if ($staleCache) {
+        Write-Host "[INFO] Eliminando la cache de build incompatible..." -ForegroundColor Magenta
+        Remove-Item -Recurse -Force $BuildDir
+    }
+}
+
 # 3. Configuración con CMake
 Write-Host "`n[INFO] Configurando proyecto con CMake (BuildType = $BuildType)..." -ForegroundColor Cyan
 Set-Location $ProjectRoot

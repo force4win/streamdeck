@@ -159,13 +159,20 @@ TEST(Utils_Utf8) {
 TEST(Config_LimitesDeVentana) {
     sd::AppConfig cfg;
     std::wstring err;
-    CHECK(LoadJson(R"({"window":{"columns":99,"rows":0,"buttonSize":5,"opacity":7,"uiScale":9},"profiles":[]})", cfg, err));
+    CHECK(LoadJson(R"({"window":{"columns":99,"rows":0,"buttonSize":5,"iconScale":250,"opacity":7,"uiScale":9},"profiles":[]})", cfg, err));
     CHECK_EQ(cfg.window.columns, 16);
     CHECK_EQ(cfg.window.rows, 1);
     CHECK_EQ(cfg.window.buttonSize, 48);
+    CHECK_EQ(cfg.window.iconScale, 100);
     CHECK(cfg.window.opacity == 1.0);
     CHECK(cfg.window.uiScale == 2.0);
     CHECK_EQ(cfg.profiles.size(), 1u); // siempre al menos un perfil
+
+    CHECK(LoadJson(R"({"window":{"buttonSize":128,"iconScale":5,"theme":"pearl"},"profiles":[]})", cfg, err));
+    CHECK_EQ(cfg.window.buttonSize, 128);
+    CHECK_EQ(cfg.window.iconScale, 25);
+    CHECK(cfg.window.theme == "pearl");
+    CHECK_EQ(sd::kThemeCount, 10);
 }
 
 TEST(Config_HiddenPorTipo) { // M-11
@@ -228,7 +235,7 @@ TEST(Config_Retrocompatibilidad) {
 // ==========================================================
 TEST(Config_IdaYVuelta) {
     std::string json = std::string(R"({
-      "window": {"columns": 3, "rows": 2, "theme": "cyber", "minimizeToTray": true, "autoStart": false,
+      "window": {"columns": 3, "rows": 2, "buttonSize": 112, "iconScale": 100, "theme": "cyber", "minimizeToTray": true, "autoStart": false,
                  "uiScale": 1.25, "toggleHotkey": "Ctrl+Alt+S", "autoSwitchProfiles": false},
       "executingFeedbackMs": 600,
       "profiles": [
@@ -260,6 +267,8 @@ TEST(Config_IdaYVuelta) {
     CHECK(written1 == written2);
 
     // Comprobaciones puntuales tras la ida y vuelta
+    CHECK_EQ(second.window.buttonSize, 112);
+    CHECK_EQ(second.window.iconScale, 100);
     CHECK(second.window.theme == "cyber");
     CHECK(second.window.minimizeToTray);
     CHECK(second.window.uiScale == 1.25);
